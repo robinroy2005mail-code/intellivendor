@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+{% block title %}Performance Analytics{% endblock %}
+{% block page_title %}Vendor Performance Analytics{% endblock %}
+{% block page_subtitle %}Measurable supplier KPIs and K-Means clustering calculated live from database records{% endblock %}
+
+{% block body %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Avg On-Time Rate</span><div class="kpi-icon green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg></div></div>
+    <div class="kpi-value">{{ avg_on_time }}%</div>
+    <div class="kpi-foot">Across {{ scored_rows|length }} evaluated vendors</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Avg Quality Acceptance</span><div class="kpi-icon blue"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg></div></div>
+    <div class="kpi-value">{{ avg_accept }}%</div>
+    <div class="kpi-foot">Accepted ÷ received quantity</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Avg Delay Days</span><div class="kpi-icon amber"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></div></div>
+    <div class="kpi-value">{{ avg_delay }}d</div>
+    <div class="kpi-foot">Lower is better</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">K-Means Silhouette</span><div class="kpi-icon teal"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="12" r="3"/><circle cx="17" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></svg></div></div>
+    <div class="kpi-value">{{ silhouette if silhouette is not none else '—' }}</div>
+    <div class="kpi-foot">Cluster separation score (-1 to 1)</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>On-Time Delivery Comparison</h2>
+        <div class="card-subtitle">Percentage of deliveries completed on or before expected date</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="chart-canvas-wrap">
+        <canvas id="anOnTimeChart"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>K-Means Vendor Performance Clusters</h2>
+        <div class="card-subtitle">Grouped on on-time rate, acceptance rate, and average delay days</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="chart-canvas-wrap" style="min-height:285px;">
+        <canvas id="anClusterChart"></canvas>
+      </div>
+      <div class="legend-row" style="justify-content:center;">
+        <span><i class="legend-dot" style="background:#059669;"></i>Reliable Partner ({{ cluster_counts['Reliable Partner'] }})</span>
+        <span><i class="legend-dot" style="background:#d97706;"></i>Standard / Monitor ({{ cluster_counts['Standard / Monitor'] }})</span>
+        <span><i class="legend-dot" style="background:#dc2626;"></i>Needs Attention ({{ cluster_counts['Needs Attention'] }})</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2>Vendor KPI Scorecard Table</h2>
+      <div class="card-subtitle">Composite score weights: 55% on-time rate · 35% quality acceptance · 10% delay control</div>
+    </div>
+    <a class="btn btn-primary btn-sm" href="{{ url_for('risk_prediction') }}">Open Risk Prediction</a>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Vendor</th>
+          <th>Category</th>
+          <th class="cell-num">Orders / Deliveries</th>
+          <th class="cell-num">On-Time Rate</th>
+          <th class="cell-num">Avg Delay</th>
+          <th class="cell-num">Accepted Qty</th>
+          <th style="min-width:140px;">Composite Score</th>
+          <th>K-Means Group</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><span class="cell-primary">{{ r.vendor_name }}</span></td>
+          <td><span class="badge badge-info no-dot">{{ r.category }}</span></td>
+          <td class="cell-num tabular">{{ r.order_count }} / {{ r.deliveries }}</td>
+          <td class="cell-num tabular">
+            {% if r.on_time_rate is not none %}<strong>{{ r.on_time_rate }}%</strong>{% else %}No data{% endif %}
+          </td>
+          <td class="cell-num tabular">
+            {% if r.avg_delay is not none %}{{ r.avg_delay }} days{% else %}—{% endif %}
+          </td>
+          <td class="cell-num tabular">
+            {% if r.accept_rate is not none %}{{ r.total_accepted }} / {{ r.total_ordered }} ({{ r.accept_rate }}%){% else %}—{% endif %}
+          </td>
+          <td>
+            {% if r.composite_score is not none %}
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div class="progress-track" style="flex:1;">
+                  <div class="progress-fill {% if r.composite_score >= 80 %}green{% elif r.composite_score >= 55 %}amber{% else %}red{% endif %}" style="width:{{ r.composite_score }}%;"></div>
+                </div>
+                <strong class="tabular" style="font-size:12px;min-width:34px;">{{ r.composite_score }}</strong>
+              </div>
+            {% else %}
+              <span style="color:var(--text-400);">Insufficient data</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if r.cluster_badge == 'success' %}<span class="badge badge-success">{{ r.cluster }}</span>
+            {% elif r.cluster_badge == 'warning' %}<span class="badge badge-warning">{{ r.cluster }}</span>
+            {% elif r.cluster_badge == 'danger' %}<span class="badge badge-danger">{{ r.cluster }}</span>
+            {% else %}<span class="badge badge-neutral">{{ r.cluster }}</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const scored = {{ scored_rows|tojson }};
+  function renderAnalytics() {
+    drawBarChart(
+      'anOnTimeChart',
+      scored.map(v => v.vendor_name),
+      scored.map(v => v.on_time_rate || 0),
+      {
+        height: 285,
+        suffix: '%',
+        maxVal: 100,
+        metricLabel: 'On-Time Rate',
+        colors: scored.map(v => v.on_time_rate >= 80 ? '#059669' : (v.on_time_rate >= 50 ? '#d97706' : '#dc2626'))
+      }
+    );
+    drawClusterScatter('anClusterChart', scored);
+  }
+  renderAnalytics();
+  window.addEventListener('resize', renderAnalytics);
+</script>
+{% endblock %}

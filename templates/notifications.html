@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% block title %}Admin Notifications{% endblock %}
+{% block page_title %}Notifications &amp; Vendor Approvals{% endblock %}
+{% block page_subtitle %}Real-time alerts for new user/company registrations and submitted UPI payments{% endblock %}
+
+{% block body %}
+<section class="card mb-20">
+  <div class="card-header">
+    <div>
+      <h2>Pending Vendor Company Approvals</h2>
+      <div class="card-subtitle">{{ pending_vendors|length }} newly registered company account(s) awaiting approval</div>
+    </div>
+  </div>
+  <div class="card-body">
+    {% for v in pending_vendors %}
+    <div class="approval-card">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:15px;color:var(--text-900);">{{ v.vendor_name }}</strong>
+          <span class="badge badge-info no-dot">{{ v.category }}</span>
+          <span class="badge badge-warning">Pending Approval</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--text-600);margin-top:4px;">
+          Contact: <strong>{{ v.contact_person or '—' }}</strong> · {{ v.email or v.account_email or '—' }}{% if v.phone %} · {{ v.phone }}{% endif %}
+        </div>
+        <div style="font-size:11.5px;color:var(--text-500);margin-top:2px;">
+          Registered: {{ v.registered_at or v.created_at }}{% if v.upi_id %} · UPI ID: <code>{{ v.upi_id }}</code>{% endif %}
+        </div>
+      </div>
+      <div class="actions-inline">
+        <form method="post" action="{{ url_for('vendor_approve', vendor_id=v.vendor_id) }}">
+          <button type="submit" class="btn btn-success btn-sm">Approve Vendor</button>
+        </form>
+        <form method="post" action="{{ url_for('vendor_mark_review', vendor_id=v.vendor_id) }}">
+          <button type="submit" class="btn btn-secondary btn-sm">Mark Under Review</button>
+        </form>
+      </div>
+    </div>
+    {% else %}
+    <div style="text-align:center;color:var(--text-500);padding:20px 0;font-size:13px;">
+      All vendor registrations have been reviewed. New sign-ups will appear here automatically.
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2>Admin Notification Feed</h2>
+      <div class="card-subtitle">{{ notifs|length }} total alert(s) · {{ unread_notifications }} unread</div>
+    </div>
+    {% if unread_notifications > 0 %}
+    <form method="post" action="{{ url_for('notifications_read_all') }}">
+      <button type="submit" class="btn btn-secondary btn-sm">Mark All Read</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Alert</th>
+          <th>Details</th>
+          <th>Type</th>
+          <th>Time</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for n in notifs %}
+        <tr style="{% if not n.is_read %}background:#eff6ff;{% endif %}">
+          <td>
+            <span class="cell-primary">{{ n.title }}</span>
+            {% if not n.is_read %}<span class="badge badge-danger" style="margin-top:4px;">Unread</span>{% endif %}
+          </td>
+          <td style="max-width:460px;white-space:normal;">
+            <span>{{ n.message }}</span>
+            {% if n.vendor_status %}
+              <span class="cell-sub">Company status: <strong>{{ n.vendor_status }}</strong></span>
+            {% endif %}
+          </td>
+          <td>
+            {% if n.alert_type == 'registration' %}<span class="badge badge-warning no-dot">Registration</span>
+            {% elif n.alert_type == 'payment' %}<span class="badge badge-info no-dot">UPI Payment</span>
+            {% else %}<span class="badge badge-neutral no-dot">{{ n.alert_type|capitalize }}</span>{% endif %}
+          </td>
+          <td class="tabular" style="font-size:12px;">{{ n.created_at }}</td>
+          <td>
+            <div class="actions-inline">
+              {% if n.related_vendor_id and n.vendor_status == 'Pending Approval' %}
+              <form method="post" action="{{ url_for('vendor_approve', vendor_id=n.related_vendor_id) }}">
+                <button type="submit" class="btn btn-success btn-sm">Approve</button>
+              </form>
+              {% endif %}
+              {% if not n.is_read %}
+              <form method="post" action="{{ url_for('notification_read', nid=n.notification_id) }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Mark Read</button>
+              </form>
+              {% else %}
+              <span style="font-size:11.5px;color:var(--text-400);">Read</span>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" style="text-align:center;color:var(--text-500);padding:26px;">No notifications yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

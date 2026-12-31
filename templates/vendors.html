@@ -1,0 +1,222 @@
+{% extends 'base.html' %}
+{% block title %}Vendors{% endblock %}
+{% block page_title %}Vendor Management{% endblock %}
+{% block page_subtitle %}Register, update, and monitor approved supplier profiles{% endblock %}
+
+{% block body %}
+<div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Total Vendors</span><div class="kpi-icon blue"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg></div></div>
+    <div class="kpi-value">{{ vendors|length }}</div>
+    <div class="kpi-foot">Supplier directory records</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Active Vendors</span><div class="kpi-icon green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg></div></div>
+    <div class="kpi-value">{{ active_cnt }}</div>
+    <div class="kpi-foot">Approved for new purchase orders</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Under Review</span><div class="kpi-icon amber"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div></div>
+    <div class="kpi-value">{{ review_cnt }}</div>
+    <div class="kpi-foot">Require closer monitoring</div>
+  </div>
+</div>
+
+<div class="grid-asymmetric">
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Register New Vendor</h2>
+        <div class="card-subtitle">Add supplier contact and category details</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <form method="post" class="form-grid">
+        <div class="field">
+          <label>Company / Vendor Name *</label>
+          <input name="vendor_name" placeholder="e.g., Horizon Components Pvt. Ltd." required>
+        </div>
+        <div class="form-row-2">
+          <div class="field">
+            <label>Category</label>
+            <select name="category">
+              {% for cat in categories %}
+              <option value="{{ cat }}">{{ cat }}</option>
+              {% endfor %}
+              <option value="General">General</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Status</label>
+            <select name="status">
+              <option value="Active">Active</option>
+              <option value="Pending Approval">Pending Approval</option>
+              <option value="Under Review">Under Review</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Contact Person</label>
+          <input name="contact_person" placeholder="Primary account contact">
+        </div>
+        <div class="form-row-2">
+          <div class="field">
+            <label>Email</label>
+            <input name="email" type="email" placeholder="sales@vendor.in">
+          </div>
+          <div class="field">
+            <label>Phone</label>
+            <input name="phone" placeholder="+91 98470 00000">
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="field">
+            <label>Address</label>
+            <input name="address" placeholder="City, Industrial Area, State">
+          </div>
+          <div class="field">
+            <label>Vendor UPI ID</label>
+            <input name="upi_id" placeholder="vendor@okaxis">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Save Vendor Profile</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Supplier Directory</h2>
+        <div class="card-subtitle">Click Edit to update contact info or status</div>
+      </div>
+      <input type="search" id="vendorSearch" class="search-input" placeholder="Search vendor or category…">
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="vendorTable">
+        <thead>
+          <tr>
+            <th>Vendor</th>
+            <th>Category</th>
+            <th>Contact</th>
+            <th class="cell-num">Orders</th>
+            <th class="cell-num">Total Spend</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for v in vendors %}
+          <tr data-search="{{ (v.vendor_name ~ ' ' ~ v.category ~ ' ' ~ (v.contact_person or '') ~ ' ' ~ (v.email or ''))|lower }}">
+            <td>
+              <span class="cell-primary">{{ v.vendor_name }}</span>
+              <span class="cell-sub">{{ v.address or 'No address recorded' }}</span>
+            </td>
+            <td><span class="badge badge-info no-dot">{{ v.category }}</span></td>
+            <td>
+              <span style="display:block;font-weight:500;">{{ v.contact_person or '—' }}</span>
+              <span class="cell-sub">{{ v.email or v.phone or '—' }}</span>
+            </td>
+            <td class="cell-num"><strong>{{ v.order_count }}</strong></td>
+            <td class="cell-num">{{ v.total_spend|inr }}</td>
+            <td>
+              {% if v.status == 'Active' %}<span class="badge badge-success">Active</span>
+              {% elif v.status == 'Pending Approval' %}<span class="badge badge-warning">Pending Approval</span>
+              {% elif v.status == 'Under Review' %}<span class="badge badge-warning">Under Review</span>
+              {% else %}<span class="badge badge-neutral">Inactive</span>{% endif %}
+            </td>
+            <td>
+              <div class="actions-inline">
+                {% if session.get('role') == 'admin' and v.status == 'Pending Approval' %}
+                <form method="post" action="{{ url_for('vendor_approve', vendor_id=v.vendor_id) }}">
+                  <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                </form>
+                {% endif %}
+                <button type="button" class="btn btn-secondary btn-sm"
+                  onclick='openEditVendor({{ v|tojson }})'>Edit</button>
+                {% if session.get('role') == 'admin' %}
+                <form method="post" action="{{ url_for('vendor_delete', vendor_id=v.vendor_id) }}" onsubmit="return confirm('Delete this vendor?');">
+                  <button type="submit" class="btn btn-danger-ghost btn-sm">Delete</button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" style="text-align:center;color:var(--text-500);padding:26px;">No vendors registered yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- Edit Vendor Modal -->
+<div class="modal-backdrop" id="editVendorModal">
+  <div class="modal-dialog">
+    <div class="modal-head">
+      <h3>Edit Vendor Profile</h3>
+      <button type="button" class="modal-close" onclick="closeModal('editVendorModal')">&times;</button>
+    </div>
+    <form method="post" id="editVendorForm">
+      <div class="modal-body form-grid">
+        <div class="field"><label>Vendor Name *</label><input name="vendor_name" id="evName" required></div>
+        <div class="form-row-2">
+          <div class="field"><label>Category</label>
+            <select name="category" id="evCategory">
+              {% for cat in categories %}<option value="{{ cat }}">{{ cat }}</option>{% endfor %}
+              <option value="General">General</option>
+            </select>
+          </div>
+          <div class="field"><label>Status</label>
+            <select name="status" id="evStatus">
+              <option value="Active">Active</option>
+              <option value="Pending Approval">Pending Approval</option>
+              <option value="Under Review">Under Review</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+        <div class="field"><label>Contact Person</label><input name="contact_person" id="evContact"></div>
+        <div class="form-row-2">
+          <div class="field"><label>Email</label><input name="email" id="evEmail" type="email"></div>
+          <div class="field"><label>Phone</label><input name="phone" id="evPhone"></div>
+        </div>
+        <div class="form-row-2">
+          <div class="field"><label>Address</label><input name="address" id="evAddress"></div>
+          <div class="field"><label>Vendor UPI ID</label><input name="upi_id" id="evUpi" placeholder="vendor@okaxis"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editVendorModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById('vendorSearch').addEventListener('input', function () {
+    const q = this.value.trim().toLowerCase();
+    document.querySelectorAll('#vendorTable tbody tr[data-search]').forEach(tr => {
+      tr.style.display = tr.dataset.search.includes(q) ? '' : 'none';
+    });
+  });
+
+  function openEditVendor(v) {
+    document.getElementById('editVendorForm').action = `/vendors/${v.vendor_id}/edit`;
+    document.getElementById('evName').value = v.vendor_name || '';
+    document.getElementById('evCategory').value = v.category || 'General';
+    document.getElementById('evStatus').value = v.status || 'Active';
+    document.getElementById('evContact').value = v.contact_person || '';
+    document.getElementById('evEmail').value = v.email || '';
+    document.getElementById('evPhone').value = v.phone || '';
+    document.getElementById('evAddress').value = v.address || '';
+    document.getElementById('evUpi').value = v.upi_id || '';
+    openModal('editVendorModal');
+  }
+</script>
+{% endblock %}

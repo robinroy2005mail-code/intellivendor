@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% block title %}Users &amp; Roles{% endblock %}
+{% block page_title %}User &amp; Role Management{% endblock %}
+{% block page_subtitle %}Administrator console for authorised accounts and role-based access control{% endblock %}
+
+{% block body %}
+<div class="grid-asymmetric">
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Create Authorised Account</h2>
+        <div class="card-subtitle">Passwords are stored securely as Werkzeug hashes</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <form method="post" class="form-grid">
+        <div class="field">
+          <label>Full Name *</label>
+          <input name="name" placeholder="e.g., Procurement Manager" required>
+        </div>
+        <div class="field">
+          <label>Email Address *</label>
+          <input name="email" type="email" placeholder="user@intellivendor.local" required>
+        </div>
+        <div class="field">
+          <label>Password (min. 8 characters) *</label>
+          <input name="password" type="password" minlength="8" required>
+        </div>
+        <div class="field">
+          <label>Assigned Role *</label>
+          <select name="role" id="userRoleSel">
+            <option value="staff">Staff (Operations &amp; Analytics)</option>
+            <option value="admin">Admin (Full Access + Notifications &amp; Users)</option>
+            <option value="vendor">Vendor Portal User (Scoped to One Company)</option>
+          </select>
+        </div>
+        <div class="field" id="vendorLinkField" style="display:none;">
+          <label>Link to Vendor Company</label>
+          <select name="vendor_id">
+            <option value="">— Select Company —</option>
+            {% for v in vendors %}
+            <option value="{{ v.vendor_id }}">{{ v.vendor_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Create User Account</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Registered System Users</h2>
+        <div class="card-subtitle">{{ users|length }} accounts configured</div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in users %}
+          <tr>
+            <td><span class="cell-primary">{{ u.name }}</span></td>
+            <td>{{ u.email }}</td>
+            <td>
+              {% if u.role == 'admin' %}<span class="badge badge-info no-dot">Admin</span>
+              {% elif u.role == 'vendor' %}<span class="badge badge-warning no-dot">Vendor</span>
+              {% else %}<span class="badge badge-neutral no-dot">Staff</span>{% endif %}
+              {% if u.vendor_name %}<span class="cell-sub">{{ u.vendor_name }}</span>{% endif %}
+            </td>
+            <td>
+              {% if u.is_active %}<span class="badge badge-success">Active</span>
+              {% else %}<span class="badge badge-danger">Inactive</span>{% endif %}
+            </td>
+            <td>
+              {% if u.user_id != session.get('uid') %}
+              <form method="post" action="{{ url_for('user_toggle', user_id=u.user_id) }}">
+                <button type="submit" class="btn btn-secondary btn-sm">
+                  {% if u.is_active %}Deactivate{% else %}Activate{% endif %}
+                </button>
+              </form>
+              {% else %}
+              <span style="font-size:11.5px;color:var(--text-400);">Current user</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const rs = document.getElementById('userRoleSel');
+  const vlf = document.getElementById('vendorLinkField');
+  if (rs && vlf) {
+    rs.addEventListener('change', () => {
+      vlf.style.display = rs.value === 'vendor' ? 'block' : 'none';
+    });
+  }
+</script>
+{% endblock %}

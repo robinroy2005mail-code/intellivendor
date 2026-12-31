@@ -1,0 +1,199 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Executive Dashboard{% endblock %}
+{% block page_subtitle %}Welcome back, {{ session.get('name') }} · Live summary from the central database{% endblock %}
+
+{% block body %}
+{% if session.get('role') == 'admin' and pending_registrations %}
+<div class="notice-banner" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+  <div style="display:flex;align-items:flex-start;gap:10px;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:2px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+    <div>
+      <strong>{{ pending_registrations|length }} New Vendor Registration(s) Waiting for Approval</strong>
+      Latest: {% for pr in pending_registrations %}<strong>{{ pr.vendor_name }}</strong> ({{ pr.category }}){% if not loop.last %}, {% endif %}{% endfor %}
+    </div>
+  </div>
+  <a href="{{ url_for('notifications') }}" class="btn btn-primary btn-sm">Review &amp; Approve</a>
+</div>
+{% endif %}
+
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Registered Vendors</span>
+      <div class="kpi-icon blue">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg>
+      </div>
+    </div>
+    <div class="kpi-value">{{ vendor_count }}</div>
+    <div class="kpi-foot">{{ delivery_count }} completed delivery logs</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Total Purchase Value</span>
+      <div class="kpi-icon teal">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </div>
+    </div>
+    <div class="kpi-value">{{ total_po_value|inr_short }}</div>
+    <div class="kpi-foot">{{ order_count }} purchase orders recorded</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Avg On-Time Delivery</span>
+      <div class="kpi-icon green">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+      </div>
+    </div>
+    <div class="kpi-value">{{ avg_on_time }}%</div>
+    <div class="kpi-foot">{{ on_time_count }} on time · {{ delayed_count }} delayed</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Outstanding Payments</span>
+      <div class="kpi-icon amber">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+      </div>
+    </div>
+    <div class="kpi-value">{{ outstanding|inr_short }}</div>
+    <div class="kpi-foot">{{ total_paid|inr_short }} settled in ledger</div>
+  </div>
+</div>
+
+<div class="grid-dash">
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Top Vendor On-Time Performance</h2>
+        <div class="card-subtitle">Calculated from recorded delivery entries vs expected dates</div>
+      </div>
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('analytics') }}">Full Analytics</a>
+    </div>
+    <div class="card-body">
+      <div class="chart-canvas-wrap">
+        <canvas id="dashOnTimeChart"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Payment Ledger Status</h2>
+        <div class="card-subtitle">Distribution of invoice settlement states</div>
+      </div>
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('payments') }}">Open Ledger</a>
+    </div>
+    <div class="card-body">
+      <div class="chart-canvas-wrap" style="min-height:220px;">
+        <canvas id="dashPayChart"></canvas>
+      </div>
+      <div class="legend-row" style="justify-content:center;">
+        <span><i class="legend-dot" style="background:#059669;"></i>Paid ({{ pay_counts.paid }})</span>
+        <span><i class="legend-dot" style="background:#d97706;"></i>Partial ({{ pay_counts.partial }})</span>
+        <span><i class="legend-dot" style="background:#dc2626;"></i>Unpaid ({{ pay_counts.unpaid }})</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="grid-dash">
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Recent Purchase Orders</h2>
+        <div class="card-subtitle">Latest procurement activity across registered vendors</div>
+      </div>
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('orders') }}">Manage Orders</a>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>PO Number</th>
+            <th>Vendor</th>
+            <th>Expected Date</th>
+            <th class="cell-num">Amount</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in recent_orders %}
+          <tr>
+            <td><span class="cell-primary tabular">{{ o.po_number }}</span></td>
+            <td>{{ o.vendor_name }}</td>
+            <td class="tabular">{{ o.expected_date }}</td>
+            <td class="cell-num"><strong>{{ o.total_amount|inr }}</strong></td>
+            <td>
+              {% if o.status == 'Completed' %}<span class="badge badge-success">Completed</span>
+              {% elif o.status == 'Approved' %}<span class="badge badge-info">Approved</span>
+              {% elif o.status == 'Cancelled' %}<span class="badge badge-neutral">Cancelled</span>
+              {% else %}<span class="badge badge-warning">Pending</span>{% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" style="text-align:center;color:var(--text-500);padding:24px;">No purchase orders yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Vendors Flagged for Attention</h2>
+        <div class="card-subtitle">Based on K-Means performance grouping{% if silhouette is not none %} (silhouette {{ silhouette }}){% endif %}</div>
+      </div>
+      <a class="btn btn-primary btn-sm" href="{{ url_for('risk_prediction') }}">Risk Console</a>
+    </div>
+    <div class="card-body" style="padding:12px 20px;">
+      {% for v in attention_vendors %}
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #f1f5f9;gap:12px;">
+        <div>
+          <strong style="font-size:13.5px;color:var(--text-900);display:block;">{{ v.vendor_name }}</strong>
+          <span style="font-size:12px;color:var(--text-500);">On-time {{ v.on_time_rate }}% · Avg delay {{ v.avg_delay }}d · Accept {{ v.accept_rate }}%</span>
+        </div>
+        <span class="badge badge-danger">{{ v.cluster }}</span>
+      </div>
+      {% else %}
+      <div style="padding:20px 0;text-align:center;color:var(--text-500);font-size:13px;">No vendors currently grouped in the high-attention cluster.</div>
+      {% endfor %}
+
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;color:var(--text-500);">
+        Decision-support indicator only. Click <strong>Risk Console</strong> to run a Random Forest delay estimate and record a human review.
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const topVendors = {{ top_vendors|tojson }};
+  const payCounts = {{ pay_counts|tojson }};
+  function renderDashCharts() {
+    drawBarChart(
+      'dashOnTimeChart',
+      topVendors.map(v => v.vendor_name),
+      topVendors.map(v => v.on_time_rate || 0),
+      { suffix: '%', maxVal: 100, metricLabel: 'On-Time Rate', colors: topVendors.map(v => v.on_time_rate >= 80 ? '#059669' : v.on_time_rate >= 50 ? '#d97706' : '#dc2626') }
+    );
+    drawDonutChart(
+      'dashPayChart',
+      [
+        { label: 'Paid', value: payCounts.paid, color: '#059669' },
+        { label: 'Partial', value: payCounts.partial, color: '#d97706' },
+        { label: 'Unpaid', value: payCounts.unpaid, color: '#dc2626' }
+      ],
+      String(payCounts.paid + payCounts.partial + payCounts.unpaid),
+      'Invoices'
+    );
+  }
+  renderDashCharts();
+  window.addEventListener('resize', renderDashCharts);
+</script>
+{% endblock %}

@@ -1,0 +1,159 @@
+{% extends 'base.html' %}
+{% block title %}Deliveries{% endblock %}
+{% block page_title %}Delivery Performance Tracking{% endblock %}
+{% block page_subtitle %}Record actual delivery dates, received/accepted quantities, and automatic delay calculations{% endblock %}
+
+{% block body %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">On-Time Deliveries</span><div class="kpi-icon green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg></div></div>
+    <div class="kpi-value">{{ on_time_cnt }}</div>
+    <div class="kpi-foot">Arrived on or before expected date</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Delayed Deliveries</span><div class="kpi-icon red"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></div></div>
+    <div class="kpi-value">{{ delayed_cnt }}</div>
+    <div class="kpi-foot">Recorded past promised deadline</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Average Delay</span><div class="kpi-icon amber"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg></div></div>
+    <div class="kpi-value">{{ avg_delay }}d</div>
+    <div class="kpi-foot">Mean delay across logged entries</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Quality Acceptance</span><div class="kpi-icon teal"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg></div></div>
+    <div class="kpi-value">{{ avg_accept }}%</div>
+    <div class="kpi-foot">Accepted vs received quantity</div>
+  </div>
+</div>
+
+<div class="grid-asymmetric">
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Record Delivery Entry</h2>
+        <div class="card-subtitle">Delay days are computed automatically from the PO due date</div>
+      </div>
+    </div>
+    <div class="card-body">
+      {% if orders %}
+      <form method="post" class="form-grid">
+        <div class="field">
+          <label>Purchase Order *</label>
+          <select name="order_id" id="delOrderSelect" required>
+            {% for o in orders %}
+            <option value="{{ o.order_id }}" data-qty="{{ o.default_qty }}" data-due="{{ o.expected_date }}">
+              {{ o.po_number }} · {{ o.vendor_name }} (Due {{ o.expected_date }})
+            </option>
+            {% endfor %}
+          </select>
+          <span class="field-hint" id="delDueHint"></span>
+        </div>
+        <div class="field">
+          <label>Actual Delivery Date</label>
+          <input name="delivery_date" type="date" value="{{ today }}">
+        </div>
+        <div class="form-row-2">
+          <div class="field">
+            <label>Ordered Qty *</label>
+            <input name="ordered_qty" id="delOrdQty" type="number" min="1" required>
+          </div>
+          <div class="field">
+            <label>Received Qty *</label>
+            <input name="received_qty" id="delRecQty" type="number" min="0" required>
+          </div>
+        </div>
+        <div class="field">
+          <label>Accepted Qty *</label>
+          <input name="accepted_qty" id="delAccQty" type="number" min="0" required>
+          <span class="field-hint">Must be less than or equal to received quantity.</span>
+        </div>
+        <div class="field">
+          <label>Inspection Remarks</label>
+          <input name="remarks" placeholder="e.g., All units passed QA check">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Save Delivery Record</button>
+      </form>
+      {% else %}
+      <p style="color:var(--text-500);">Create a purchase order first.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Delivery History Log</h2>
+        <div class="card-subtitle">Monitor supplier punctuality and accepted quantities</div>
+      </div>
+      <input type="search" id="delSearch" class="search-input" placeholder="Search PO # or vendor…">
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="delTable">
+        <thead>
+          <tr>
+            <th>PO Number</th>
+            <th>Vendor</th>
+            <th>Expected / Actual</th>
+            <th class="cell-num">Ord / Rec / Acc</th>
+            <th class="cell-num">Delay</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in deliveries %}
+          {% set acc_pct = (100 * d.accepted_qty / d.received_qty)|round(1) if d.received_qty else 0 %}
+          <tr data-search="{{ (d.po_number ~ ' ' ~ d.vendor_name ~ ' ' ~ (d.remarks or ''))|lower }}">
+            <td><span class="cell-primary tabular">{{ d.po_number }}</span></td>
+            <td>
+              <span class="cell-primary">{{ d.vendor_name }}</span>
+              <span class="cell-sub">{{ d.remarks or 'No remarks' }}</span>
+            </td>
+            <td class="tabular">
+              <span style="font-size:12px;display:block;">Exp: {{ d.expected_date }}</span>
+              <span class="cell-sub">Act: {{ d.delivery_date or 'Pending' }}</span>
+            </td>
+            <td class="cell-num">
+              <span class="cell-primary">{{ d.ordered_qty }} / {{ d.received_qty }} / {{ d.accepted_qty }}</span>
+              <span class="cell-sub">{{ acc_pct }}% accepted</span>
+            </td>
+            <td class="cell-num">
+              <strong>{% if d.delay_days > 0 %}+{{ d.delay_days }}d{% else %}0d{% endif %}</strong>
+            </td>
+            <td>
+              {% if d.delivery_status == 'On Time' %}<span class="badge badge-success">On Time</span>
+              {% elif d.delivery_status == 'Delayed' %}<span class="badge badge-danger">Delayed</span>
+              {% else %}<span class="badge badge-neutral">Pending</span>{% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="text-align:center;color:var(--text-500);padding:26px;">No delivery entries recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const sel = document.getElementById('delOrderSelect');
+  function syncOrderDefaults() {
+    if (!sel || !sel.selectedOptions.length) return;
+    const opt = sel.selectedOptions[0];
+    document.getElementById('delOrdQty').value = opt.dataset.qty || 100;
+    document.getElementById('delRecQty').value = opt.dataset.qty || 100;
+    document.getElementById('delAccQty').value = opt.dataset.qty || 100;
+    document.getElementById('delDueHint').textContent = `Expected delivery date: ${opt.dataset.due}`;
+  }
+  if (sel) { sel.addEventListener('change', syncOrderDefaults); syncOrderDefaults(); }
+
+  document.getElementById('delSearch').addEventListener('input', function () {
+    const q = this.value.trim().toLowerCase();
+    document.querySelectorAll('#delTable tbody tr[data-search]').forEach(tr => {
+      tr.style.display = tr.dataset.search.includes(q) ? '' : 'none';
+    });
+  });
+</script>
+{% endblock %}

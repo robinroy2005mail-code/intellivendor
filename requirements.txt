@@ -1,0 +1,10 @@
+Flask>=3.0.0
+Werkzeug>=3.0.0
+numpy>=1.26.0
+pandas>=2.2.0
+scikit-learn>=1.5.0
+joblib>=1.4.0
+gunicorn>=22.0.0
+# Optional (only needed when switching from SQLite to MySQL):
+# PyMySQL>=1.1.0
+# python-dotenv>=1.0.0

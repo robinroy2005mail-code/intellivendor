@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign In · IntelliVendor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="login-shell">
+    <section class="login-hero">
+      <div>
+        <div class="login-hero-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/></svg>
+          BCA Final-Year Project · SBU24CS6DSC300
+        </div>
+        <h1>IntelliVendor Management &amp; Risk Intelligence</h1>
+        <p>Centralise supplier profiles, purchase orders, delivery tracking, payment records, and machine-learning risk decision support in a single secure web platform.</p>
+        <div class="hero-points">
+          <div class="hero-point">
+            <div class="hero-point-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+            </div>
+            <div><strong>Unified Procurement Records</strong><br>Vendors, POs, deliveries, and payment vouchers linked relationally.</div>
+          </div>
+          <div class="hero-point">
+            <div class="hero-point-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            </div>
+            <div><strong>Performance KPIs &amp; K-Means Grouping</strong><br>Automatic on-time delivery rate, delay averages, and quality acceptance scoring.</div>
+          </div>
+          <div class="hero-point">
+            <div class="hero-point-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <div><strong>Random Forest Risk Decision Support</strong><br>Estimated delivery-delay probability with human review workflow.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="login-academic-foot">
+        <strong>St. Berchmans College (Autonomous)</strong> · Department of Computer Science<br>
+        Robin Roy (Reg No: 12412807) · BCA Batch B · Guide: Snehamol Selvaraj
+      </div>
+    </section>
+
+    <section class="login-panel-side">
+      <div class="login-card">
+        <div style="display:flex;align-items:center;gap:11px;margin-bottom:20px;">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 22V12"/><path d="M3 7l9 5 9-5"/></svg>
+          </div>
+          <div>
+            <div style="font-weight:800;font-size:17px;color:var(--navy-950);line-height:1.15;">IntelliVendor</div>
+            <div style="font-size:11.5px;color:var(--text-500);">Role-based authorised access</div>
+          </div>
+        </div>
+
+        <div class="auth-tabs">
+          <a href="{{ url_for('login') }}" class="auth-tab active">Sign In</a>
+          <a href="{{ url_for('register') }}" class="auth-tab">Register as Vendor</a>
+        </div>
+
+        <h2>Sign in to workspace</h2>
+        <p class="subtitle">Authorised staff, admins, and registered vendors can sign in below.</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack">
+              {% for cat, msg in messages %}
+                <div class="alert alert-{{ cat if cat in ('success', 'warning', 'danger', 'info') else 'danger' }}">{{ msg }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        <form method="post" class="form-grid">
+          <div class="field">
+            <label for="loginEmail">Email address</label>
+            <input id="loginEmail" name="email" type="email" placeholder="you@intellivendor.local" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" name="password" type="password" placeholder="Enter password" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" style="padding:11px 16px;margin-top:4px;">Sign in to Dashboard</button>
+        </form>
+
+        <div class="demo-creds">
+          <strong>Demo Presentation Accounts</strong>
+          <div class="demo-cred-row">
+            <span>Admin: <code>admin@intellivendor.local</code></span>
+            <button type="button" class="demo-fill-btn" onclick="fillCreds('admin@intellivendor.local','Admin@123')">Use Admin</button>
+          </div>
+          <div class="demo-cred-row">
+            <span>Staff: <code>staff@intellivendor.local</code></span>
+            <button type="button" class="demo-fill-btn" onclick="fillCreds('staff@intellivendor.local','Staff@123')">Use Staff</button>
+          </div>
+          <div class="demo-cred-row">
+            <span>Vendor Portal: <code>vendor@asteroffice.in</code></span>
+            <button type="button" class="demo-fill-btn" onclick="fillCreds('vendor@asteroffice.in','Vendor@123')">Use Vendor</button>
+          </div>
+        </div>
+        <div style="text-align:center;margin-top:14px;font-size:12.5px;color:var(--text-500);">
+          New supplier company? <a href="{{ url_for('register') }}" style="font-weight:600;">Register as a Vendor &rarr;</a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function fillCreds(email, pass) {
+      document.getElementById('loginEmail').value = email;
+      document.getElementById('loginPassword').value = pass;
+    }
+  </script>
+</body>
+</html>

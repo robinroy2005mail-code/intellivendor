@@ -1,0 +1,190 @@
+{% extends 'base.html' %}
+{% block title %}Purchase Orders{% endblock %}
+{% block page_title %}Purchase Orders{% endblock %}
+{% block page_subtitle %}Create, track, and manage supplier orders and expected delivery schedules{% endblock %}
+
+{% block body %}
+<div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Total Order Value</span><div class="kpi-icon blue"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg></div></div>
+    <div class="kpi-value">{{ total_value|inr_short }}</div>
+    <div class="kpi-foot">{{ total_value|inr }} excluding cancelled</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Open Orders</span><div class="kpi-icon amber"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></div></div>
+    <div class="kpi-value">{{ open_cnt }}</div>
+    <div class="kpi-foot">Pending or approved for delivery</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Completed Orders</span><div class="kpi-icon green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg></div></div>
+    <div class="kpi-value">{{ completed_cnt }}</div>
+    <div class="kpi-foot">{{ orders|length }} total PO records</div>
+  </div>
+</div>
+
+<div class="grid-asymmetric">
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Create Purchase Order</h2>
+        <div class="card-subtitle">Auto-generates PO number and order line item</div>
+      </div>
+    </div>
+    <div class="card-body">
+      {% if vendors %}
+      <form method="post" class="form-grid" id="poForm">
+        <div class="field">
+          <label>Vendor *</label>
+          <select name="vendor_id" required>
+            {% for v in vendors %}
+            <option value="{{ v.vendor_id }}">{{ v.vendor_name }} ({{ v.category }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label>Item / Description *</label>
+          <input name="item_name" placeholder="e.g., Power Supply Units 500W" required>
+        </div>
+        <div class="form-row-2">
+          <div class="field">
+            <label>Quantity</label>
+            <input name="ordered_qty" id="poQty" type="number" min="1" value="10">
+          </div>
+          <div class="field">
+            <label>Unit Price (₹)</label>
+            <input name="unit_price" id="poUnit" type="number" step="0.01" min="0" placeholder="0.00">
+          </div>
+        </div>
+        <div class="field">
+          <label>Total Order Amount (₹) *</label>
+          <input name="total_amount" id="poTotal" type="number" step="0.01" min="0" placeholder="Auto-calculated or enter manually" required>
+        </div>
+        <div class="form-row-2">
+          <div class="field">
+            <label>Order Date *</label>
+            <input name="order_date" type="date" value="{{ today }}" required>
+          </div>
+          <div class="field">
+            <label>Expected Delivery *</label>
+            <input name="expected_date" type="date" value="{{ today }}" required>
+          </div>
+        </div>
+        <div class="field">
+          <label>Initial Status</label>
+          <select name="status">
+            <option value="Pending">Pending</option>
+            <option value="Approved">Approved</option>
+            <option value="Completed">Completed</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Create Purchase Order</button>
+      </form>
+      {% else %}
+      <p style="color:var(--text-500);">Please add at least one vendor before creating a purchase order.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Purchase Order Register</h2>
+        <div class="card-subtitle">Track order values, deadlines, and fulfilment status</div>
+      </div>
+      <div class="toolbar">
+        <input type="search" id="poSearch" class="search-input" placeholder="Search PO #, vendor, item…">
+        <div class="filter-tabs" id="poTabs">
+          <button type="button" class="filter-tab active" data-filter="all">All</button>
+          <button type="button" class="filter-tab" data-filter="Pending">Pending</button>
+          <button type="button" class="filter-tab" data-filter="Approved">Approved</button>
+          <button type="button" class="filter-tab" data-filter="Completed">Completed</button>
+        </div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="poTable">
+        <thead>
+          <tr>
+            <th>PO Number</th>
+            <th>Vendor &amp; Item</th>
+            <th>Dates</th>
+            <th class="cell-num">Amount</th>
+            <th>Status</th>
+            <th>Update</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in orders %}
+          <tr data-status="{{ o.status }}" data-search="{{ (o.po_number ~ ' ' ~ o.vendor_name ~ ' ' ~ o.item_summary)|lower }}">
+            <td><span class="cell-primary tabular">{{ o.po_number }}</span></td>
+            <td>
+              <span class="cell-primary">{{ o.vendor_name }}</span>
+              <span class="cell-sub">{{ o.item_summary }}{% if o.total_qty %} · Qty {{ o.total_qty }}{% endif %}</span>
+            </td>
+            <td class="tabular">
+              <span style="display:block;font-size:12px;">Ord: {{ o.order_date }}</span>
+              <span class="cell-sub">Due: {{ o.expected_date }}</span>
+            </td>
+            <td class="cell-num"><strong>{{ o.total_amount|inr }}</strong></td>
+            <td>
+              {% if o.status == 'Completed' %}<span class="badge badge-success">Completed</span>
+              {% elif o.status == 'Approved' %}<span class="badge badge-info">Approved</span>
+              {% elif o.status == 'Cancelled' %}<span class="badge badge-neutral">Cancelled</span>
+              {% else %}<span class="badge badge-warning">Pending</span>{% endif %}
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('order_status', order_id=o.order_id) }}" class="actions-inline">
+                <select name="status" class="inline-select" aria-label="Order status">
+                  {% for st in ['Pending', 'Approved', 'Completed', 'Cancelled'] %}
+                  <option value="{{ st }}" {% if o.status == st %}selected{% endif %}>{{ st }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-secondary btn-sm">Save</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="text-align:center;color:var(--text-500);padding:26px;">No purchase orders yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const qtyEl = document.getElementById('poQty');
+  const unitEl = document.getElementById('poUnit');
+  const totEl = document.getElementById('poTotal');
+  function calcPoTotal() {
+    const q = parseFloat(qtyEl?.value || 0);
+    const u = parseFloat(unitEl?.value || 0);
+    if (q > 0 && u > 0) totEl.value = (q * u).toFixed(2);
+  }
+  if (qtyEl && unitEl) {
+    qtyEl.addEventListener('input', calcPoTotal);
+    unitEl.addEventListener('input', calcPoTotal);
+  }
+
+  let activeStatus = 'all';
+  function filterPO() {
+    const q = document.getElementById('poSearch').value.trim().toLowerCase();
+    document.querySelectorAll('#poTable tbody tr[data-status]').forEach(tr => {
+      const okStatus = activeStatus === 'all' || tr.dataset.status === activeStatus;
+      const okSearch = tr.dataset.search.includes(q);
+      tr.style.display = (okStatus && okSearch) ? '' : 'none';
+    });
+  }
+  document.getElementById('poSearch').addEventListener('input', filterPO);
+  document.querySelectorAll('#poTabs .filter-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#poTabs .filter-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeStatus = btn.dataset.filter;
+      filterPO();
+    });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,17 @@
+# Secrets & local environment
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.log
+
+# Local database (cloud deploys auto-seed cleanly; remove this line if you want to commit your DB)
+data/intellivendor.db
+data/intellivendor.db-journal
+
+# Editor / OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
