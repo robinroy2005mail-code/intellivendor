@@ -52,7 +52,7 @@ def seed() -> None:
     if not query_one("SELECT user_id FROM users WHERE email = ?", ("admin@intellivendor.local",)):
         execute(
             "INSERT INTO users (name, email, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)",
-            ("Robin Roy (Admin)", "admin@intellivendor.local", generate_password_hash("Admin@123"), "admin"),
+            ("System Admin", "admin@intellivendor.local", generate_password_hash("Admin@123"), "admin"),
         )
     if not query_one("SELECT user_id FROM users WHERE email = ?", ("staff@intellivendor.local",)):
         execute(

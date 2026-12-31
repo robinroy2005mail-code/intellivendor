@@ -1,8 +1,5 @@
 """IntelliVendor — AI-Powered Vendor Intelligence, Performance Analytics
 & Risk Prediction Management System.
-
-BCA Final-Year Project (SBU24CS6DSC300 — Software Development Lab)
-St. Berchmans College (Autonomous), Department of Computer Science.
 """
 
 from __future__ import annotations
@@ -40,7 +37,7 @@ from train_models import CATEGORIES, METRICS_PATH, MODEL_PATH, MODEL_VERSION, tr
 load_env_file()
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "intellivendor-local-secret-bca-2026")
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "intellivendor-secret-key-change-me")
 
 COMPANY_UPI_ID = os.getenv("COMPANY_UPI_ID", "intellivendor.pay@okaxis").strip()
 COMPANY_UPI_NAME = os.getenv("COMPANY_UPI_NAME", "IntelliVendor Procurement").strip()
@@ -486,13 +483,21 @@ def vendor_portal():
     orders = query_all(
         """
         SELECT o.*,
-               COALESCE((SELECT item_name FROM order_items i WHERE i.order_id = o.order_id LIMIT 1), o.notes, '—') AS item_summary
+               COALESCE((SELECT item_name FROM order_items i WHERE i.order_id = o.order_id LIMIT 1), o.notes, '—') AS item_summary,
+               COALESCE((SELECT SUM(ordered_qty) FROM order_items i WHERE i.order_id = o.order_id), 0) AS total_qty,
+               COALESCE((
+                   SELECT SUM(p.amount) FROM payments p
+                   WHERE p.order_id = o.order_id AND p.status IN ('Paid', 'Partially Paid')
+               ), 0) AS paid_amount
         FROM purchase_orders o
         WHERE o.vendor_id = ?
         ORDER BY o.order_id DESC
         """,
         (vendor_id,),
     )
+    for o in orders:
+        o["balance_due"] = round(max(0.0, float(o["total_amount"]) - float(o["paid_amount"])), 2)
+
     deliveries = query_all(
         """
         SELECT d.*, o.po_number, o.expected_date
@@ -534,6 +539,116 @@ def vendor_portal():
         },
         today=date.today().isoformat(),
     )
+
+
+@app.route("/vendor-portal/orders", methods=["POST"])
+@vendor_required
+def vendor_portal_create_order():
+    vendor_id = session.get("vendor_id")
+    vendor = query_one("SELECT * FROM vendors WHERE vendor_id = ?", (vendor_id,)) if vendor_id else None
+    if not vendor:
+        flash("No linked company profile found.", "danger")
+        return redirect(url_for("vendor_portal"))
+    if vendor["status"] != "Active":
+        flash("Purchase submissions are unlocked once an administrator approves your company account.", "warning")
+        return redirect(url_for("vendor_portal"))
+
+    try:
+        item_name = request.form.get("item_name", "").strip()
+        qty = int(request.form.get("ordered_qty") or 1)
+        unit_price = float(request.form.get("unit_price") or 0)
+        raw_total = request.form.get("total_amount", "").strip()
+        total_amount = float(raw_total) if raw_total else round(qty * unit_price, 2)
+        order_date = date.today().isoformat()
+        expected_date = request.form.get("expected_date", "").strip() or order_date
+        notes = request.form.get("notes", "").strip() or item_name
+
+        if not item_name or qty <= 0 or total_amount <= 0:
+            flash("Please provide item name, positive quantity, and valid amount.", "danger")
+            return redirect(url_for("vendor_portal"))
+        if expected_date < order_date:
+            flash("Expected delivery date cannot be in the past.", "danger")
+            return redirect(url_for("vendor_portal"))
+
+        po_number = generate_next_code("purchase_orders", "po_number", "PO")
+        oid = execute(
+            """
+            INSERT INTO purchase_orders (po_number, vendor_id, created_by, order_date, expected_date, total_amount, status, notes)
+            VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?)
+            """,
+            (po_number, vendor_id, session.get("uid"), order_date, expected_date, total_amount, notes),
+        )
+        execute(
+            "INSERT INTO order_items (order_id, item_name, ordered_qty, unit_price) VALUES (?, ?, ?, ?)",
+            (oid, item_name, qty, unit_price if unit_price > 0 else round(total_amount / qty, 2)),
+        )
+        notify_admins(
+            title=f"New Purchase Order: {po_number}",
+            message=f"{vendor['vendor_name']} submitted purchase order {po_number} for '{item_name}' ({format_inr(total_amount)}).",
+            alert_type="info",
+            link_url="/orders",
+            related_vendor_id=vendor_id,
+        )
+        flash(f"Purchase order {po_number} submitted successfully and sent for admin review.", "success")
+    except Exception:
+        flash("Please check your purchase order details and try again.", "danger")
+    return redirect(url_for("vendor_portal"))
+
+
+@app.route("/vendor-portal/payments", methods=["POST"])
+@vendor_required
+def vendor_portal_submit_payment():
+    vendor_id = session.get("vendor_id")
+    vendor = query_one("SELECT * FROM vendors WHERE vendor_id = ?", (vendor_id,)) if vendor_id else None
+    if not vendor:
+        flash("No linked company profile found.", "danger")
+        return redirect(url_for("vendor_portal"))
+    if vendor["status"] != "Active":
+        flash("Payment submissions are unlocked once an administrator approves your company account.", "warning")
+        return redirect(url_for("vendor_portal"))
+
+    try:
+        order_id = int(request.form["order_id"])
+        order = query_one(
+            "SELECT order_id, po_number, total_amount FROM purchase_orders WHERE order_id = ? AND vendor_id = ?",
+            (order_id, vendor_id),
+        )
+        if not order:
+            flash("Invalid purchase order selected.", "danger")
+            return redirect(url_for("vendor_portal"))
+
+        amount = float(request.form["amount"])
+        method = request.form.get("payment_method", "UPI")
+        ref = request.form.get("reference_no", "").strip()
+        notes = request.form.get("notes", "").strip()
+        pay_date = request.form.get("payment_date", "").strip() or date.today().isoformat()
+
+        if amount <= 0:
+            flash("Payment amount must be greater than zero.", "danger")
+            return redirect(url_for("vendor_portal"))
+        if not ref:
+            flash("Please enter your UPI UTR / Transaction Reference number.", "danger")
+            return redirect(url_for("vendor_portal"))
+
+        voucher_no = generate_next_code("payments", "voucher_no", "PAY")
+        execute(
+            """
+            INSERT INTO payments (voucher_no, order_id, amount, payment_date, payment_method, reference_no, status, notes)
+            VALUES (?, ?, ?, ?, ?, ?, 'Pending Verification', ?)
+            """,
+            (voucher_no, order_id, amount, pay_date, method, ref, notes or "Submitted by vendor via portal"),
+        )
+        notify_admins(
+            title=f"Payment Verification Needed: {voucher_no}",
+            message=f"{vendor['vendor_name']} submitted {method} payment {voucher_no} ({format_inr(amount)}) for {order['po_number']}. Ref/UTR: {ref}.",
+            alert_type="payment",
+            link_url="/payments",
+            related_vendor_id=vendor_id,
+        )
+        flash(f"Payment voucher {voucher_no} submitted for admin verification (Ref: {ref}).", "success")
+    except Exception:
+        flash("Please verify the payment fields and try again.", "danger")
+    return redirect(url_for("vendor_portal"))
 
 
 # ---------------------------------------------------------------------------
@@ -1225,7 +1340,7 @@ def api_risk():
             "order_value": order_value,
             "category": category,
         },
-        disclaimer="Decision-support output from a Random Forest model trained on a synthetic academic dataset. Final supplier decisions remain with authorised staff.",
+        disclaimer="Decision-support estimate generated by Random Forest from historical procurement records. Final supplier decisions remain with authorised managers.",
     )
 
 
