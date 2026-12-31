@@ -1,34 +1,24 @@
 {% extends 'base.html' %}
 {% block title %}Vendor Portal{% endblock %}
 {% block page_title %}{{ vendor.vendor_name if vendor else 'Vendor Portal' }}{% endblock %}
-{% block page_subtitle %}Self-service supplier portal · Manage your profile, purchase orders, UPI payments, and vouchers{% endblock %}
+{% block page_subtitle %}Overview, approval status, quick links, and company profile{% endblock %}
 
 {% block body %}
 {% if vendor %}
   {% set is_approved = vendor.status == 'Active' %}
 
-  <!-- Clear 3-Step Workflow Strip -->
   <div class="stepper">
     <div class="step-item done">
       <div class="step-num">&#10003;</div>
-      <div>
-        <strong>1. Account Registered</strong>
-        <span>Company profile submitted</span>
-      </div>
+      <div><strong>1. Account Registered</strong><span>Company profile submitted</span></div>
     </div>
     <div class="step-item {% if is_approved %}done{% else %}active{% endif %}">
       <div class="step-num">{% if is_approved %}&#10003;{% else %}2{% endif %}</div>
-      <div>
-        <strong>2. Admin Approval</strong>
-        <span>{% if is_approved %}Verified &amp; Approved{% else %}Status: {{ vendor.status }}{% endif %}</span>
-      </div>
+      <div><strong>2. Admin Approval</strong><span>{% if is_approved %}Approved &amp; Active{% else %}Status: {{ vendor.status }}{% endif %}</span></div>
     </div>
     <div class="step-item {% if is_approved %}active{% endif %}">
       <div class="step-num">3</div>
-      <div>
-        <strong>3. Orders &amp; UPI Payments</strong>
-        <span>{% if is_approved %}Unlocked — ready to use{% else %}Unlocks after approval{% endif %}</span>
-      </div>
+      <div><strong>3. Orders, Delivery &amp; UPI</strong><span>{% if is_approved %}All pages unlocked{% else %}Unlocks after approval{% endif %}</span></div>
     </div>
   </div>
 
@@ -37,190 +27,36 @@
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
     <div>
       <strong>Awaiting Administrator Approval</strong>
-      The administrator has been notified about <strong>{{ vendor.vendor_name }}</strong>. Keep your contact details and UPI ID updated below — once approved, you can immediately create purchase orders and submit UPI payments right from this portal.
+      The administrator has been notified about <strong>{{ vendor.vendor_name }}</strong>. Once approved, you can create purchase orders, post delivery updates, and pay via UPI QR from the sidebar menu.
     </div>
   </div>
-  {% elif vendor.status == 'Active' %}
+  {% elif is_approved %}
   <div class="notice-banner info">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px;"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
     <div>
-      <strong>Your Company Is Approved &amp; Active — What to Do Next</strong>
-      1) Submit new purchase orders using the <strong>Create Purchase Order</strong> form below. &nbsp;2) Pay any order balance using the <strong>UPI QR Scanner</strong>, then enter your <strong>UTR / Reference No.</strong> to notify the admin for verification. &nbsp;3) Download/print official <strong>Payment Vouchers</strong> anytime.
-    </div>
-  </div>
-  {% else %}
-  <div class="notice-banner">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-    <div>
-      <strong>Account Status: {{ vendor.status }}</strong>
-      Please contact the procurement administrator if you need assistance activating ordering and payment permissions.
+      <strong>Welcome! Your Account Is Approved &amp; Active</strong>
+      Use the sidebar menu (or quick cards below) to go to <strong>Order Purchases</strong>, post <strong>Delivery &amp; Updates</strong>, or scan &amp; pay under <strong>Payments &amp; UPI</strong>.
     </div>
   </div>
   {% endif %}
 
-  <div class="kpi-grid">
-    <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-label">Company Status</span><div class="kpi-icon blue"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg></div></div>
-      <div style="margin-top:6px;">
-        {% if vendor.status == 'Active' %}<span class="badge badge-success" style="font-size:13px;padding:6px 12px;">Active</span>
-        {% elif vendor.status == 'Pending Approval' %}<span class="badge badge-warning" style="font-size:13px;padding:6px 12px;">Pending Approval</span>
-        {% else %}<span class="badge badge-danger" style="font-size:13px;padding:6px 12px;">{{ vendor.status }}</span>{% endif %}
-      </div>
-      <div class="kpi-foot">{{ vendor.category }}</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-label">Purchase Orders</span><div class="kpi-icon teal"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg></div></div>
+  <!-- Quick Navigation Cards -->
+  <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+    <a href="{{ url_for('vendor_orders_page') }}" class="kpi-card" style="color:inherit;">
+      <div class="kpi-top"><span class="kpi-label">Order Purchases</span><div class="kpi-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg></div></div>
       <div class="kpi-value">{{ stats.orders }}</div>
-      <div class="kpi-foot">{{ stats.deliveries }} deliveries logged</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-label">Total Billed</span><div class="kpi-icon green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg></div></div>
-      <div class="kpi-value">{{ stats.billed|inr_short }}</div>
-      <div class="kpi-foot">{{ stats.paid|inr_short }} settled</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-top"><span class="kpi-label">Balance Pending</span><div class="kpi-icon amber"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></div></div>
+      <div class="kpi-foot" style="color:var(--primary);font-weight:600;">Create &amp; manage orders &rarr;</div>
+    </a>
+    <a href="{{ url_for('vendor_deliveries_page') }}" class="kpi-card" style="color:inherit;">
+      <div class="kpi-top"><span class="kpi-label">Delivery &amp; Updates</span><div class="kpi-icon teal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></div></div>
+      <div class="kpi-value">{{ stats.deliveries }}</div>
+      <div class="kpi-foot" style="color:var(--teal);font-weight:600;">View delivery times &amp; post updates &rarr;</div>
+    </a>
+    <a href="{{ url_for('vendor_payments_page') }}" class="kpi-card" style="color:inherit;">
+      <div class="kpi-top"><span class="kpi-label">Payments &amp; UPI</span><div class="kpi-icon green"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></div></div>
       <div class="kpi-value">{{ stats.pending|inr_short }}</div>
-      <div class="kpi-foot">{{ stats.pending|inr }}</div>
-    </div>
-  </div>
-
-  <!-- Create Purchase Order & Pay via UPI (Unlocked when Active) -->
-  <div class="grid-2">
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2>Create Purchase Order</h2>
-          <div class="card-subtitle">Submit a new order request directly to the procurement team</div>
-        </div>
-        {% if is_approved %}<span class="badge badge-success">Unlocked</span>{% else %}<span class="badge badge-warning">Approval Required</span>{% endif %}
-      </div>
-      <div class="card-body">
-        {% if is_approved %}
-        <form method="post" action="{{ url_for('vendor_portal_create_order') }}" class="form-grid">
-          <div class="field">
-            <label>Item / Product / Service *</label>
-            <input name="item_name" placeholder="e.g., Office Furniture Batch / LED Modules" required>
-          </div>
-          <div class="form-row-2">
-            <div class="field">
-              <label>Quantity *</label>
-              <input name="ordered_qty" id="vpQty" type="number" min="1" value="10" required>
-            </div>
-            <div class="field">
-              <label>Unit Price (₹)</label>
-              <input name="unit_price" id="vpUnit" type="number" step="0.01" min="0" placeholder="0.00">
-            </div>
-          </div>
-          <div class="form-row-2">
-            <div class="field">
-              <label>Total Amount (₹) *</label>
-              <input name="total_amount" id="vpTotal" type="number" step="0.01" min="1" placeholder="Auto or manual" required>
-            </div>
-            <div class="field">
-              <label>Expected Delivery Date *</label>
-              <input name="expected_date" type="date" value="{{ today }}" min="{{ today }}" required>
-            </div>
-          </div>
-          <div class="field">
-            <label>Order Notes (Optional)</label>
-            <input name="notes" placeholder="Delivery instructions or specifications">
-          </div>
-          <button type="submit" class="btn btn-primary btn-block">Submit Purchase Order</button>
-        </form>
-        {% else %}
-        <div style="text-align:center;padding:28px 16px;color:var(--text-500);background:var(--surface-subtle);border-radius:10px;border:1px dashed var(--border-strong);">
-          <strong style="display:block;color:var(--text-900);margin-bottom:4px;">Purchase Order Form Locked</strong>
-          Once an administrator approves <strong>{{ vendor.vendor_name }}</strong>, you will be able to submit purchase orders directly here.
-        </div>
-        {% endif %}
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-header">
-        <div>
-          <h2>Scan UPI QR &amp; Submit Payment</h2>
-          <div class="card-subtitle">Pay an order balance and log your UTR reference for admin verification</div>
-        </div>
-        {% if is_approved and orders %}<span class="badge badge-success">UPI Ready</span>{% else %}<span class="badge badge-neutral">Waiting</span>{% endif %}
-      </div>
-      <div class="card-body">
-        {% if is_approved and orders %}
-        <div class="upi-card" style="grid-template-columns:165px 1fr;gap:14px;margin-bottom:14px;">
-          <div class="upi-qr-frame" style="padding:8px;">
-            <img id="vpQrImg"
-                 src="{{ url_for('api_upi_qr', pa=company_upi_id, pn=company_upi_name, tn='Order Payment') }}"
-                 alt="UPI QR Code" style="width:140px;height:140px;">
-            <div class="upi-qr-apps">
-              <span class="upi-app-chip">GPay</span>
-              <span class="upi-app-chip">PhonePe</span>
-              <span class="upi-app-chip">BHIM</span>
-            </div>
-          </div>
-          <div>
-            <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-500);">Pay To</div>
-            <strong style="font-size:14px;">{{ company_upi_name }}</strong>
-            <div class="upi-id-box" style="margin:6px 0 8px;">
-              <code style="font-size:12px;">{{ company_upi_id }}</code>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="copyText('{{ company_upi_id }}', this)">Copy</button>
-            </div>
-            <div style="font-size:12px;color:var(--text-600);">QR Amount: <strong id="vpQrAmt" class="tabular" style="color:var(--primary);">Select PO</strong></div>
-          </div>
-        </div>
-
-        <form method="post" action="{{ url_for('vendor_portal_submit_payment') }}" class="form-grid" style="gap:10px;">
-          <div class="field">
-            <label>Select Purchase Order *</label>
-            <select name="order_id" id="vpPayOrder" required>
-              {% for o in orders %}
-              <option value="{{ o.order_id }}"
-                      data-po="{{ o.po_number }}"
-                      data-amt="{{ o.balance_due if o.balance_due > 0 else o.total_amount }}">
-                {{ o.po_number }} · {{ o.item_summary }} (Bal: {{ o.balance_due|inr }})
-              </option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="form-row-2">
-            <div class="field">
-              <label>Amount Paid (₹) *</label>
-              <input name="amount" id="vpPayAmt" type="number" step="0.01" min="1" required>
-            </div>
-            <div class="field">
-              <label>Payment Mode</label>
-              <select name="payment_method">
-                <option value="UPI">UPI</option>
-                <option value="Bank Transfer (NEFT/RTGS)">Bank Transfer (NEFT/RTGS)</option>
-                <option value="Cheque">Cheque</option>
-              </select>
-            </div>
-          </div>
-          <div class="form-row-2">
-            <div class="field">
-              <label>UTR / Transaction Ref *</label>
-              <input name="reference_no" placeholder="12-digit UTR number" required>
-            </div>
-            <div class="field">
-              <label>Payment Date</label>
-              <input name="payment_date" type="date" value="{{ today }}">
-            </div>
-          </div>
-          <button type="submit" class="btn btn-success btn-block">Submit Payment for Verification</button>
-        </form>
-        {% elif not is_approved %}
-        <div style="text-align:center;padding:28px 16px;color:var(--text-500);background:var(--surface-subtle);border-radius:10px;border:1px dashed var(--border-strong);">
-          <strong style="display:block;color:var(--text-900);margin-bottom:4px;">UPI Payment Desk Locked</strong>
-          Unlocks automatically after administrator approval and your first purchase order.
-        </div>
-        {% else %}
-        <div style="text-align:center;padding:28px 16px;color:var(--text-500);background:var(--surface-subtle);border-radius:10px;border:1px dashed var(--border-strong);">
-          <strong style="display:block;color:var(--text-900);margin-bottom:4px;">No Purchase Orders Yet</strong>
-          Submit a purchase order on the left first — then scan the UPI QR code here to pay and record your UTR reference.
-        </div>
-        {% endif %}
-      </div>
-    </section>
+      <div class="kpi-foot" style="color:var(--success);font-weight:600;">Balance pending · Scan UPI QR &rarr;</div>
+    </a>
   </div>
 
   <div class="grid-asymmetric">
@@ -228,8 +64,11 @@
       <div class="card-header">
         <div>
           <h2>My Company Profile</h2>
-          <div class="card-subtitle">Keep contact &amp; UPI details up to date</div>
+          <div class="card-subtitle">Keep contact &amp; payout UPI ID up to date</div>
         </div>
+        {% if vendor.status == 'Active' %}<span class="badge badge-success">Active</span>
+        {% elif vendor.status == 'Pending Approval' %}<span class="badge badge-warning">Pending</span>
+        {% else %}<span class="badge badge-danger">{{ vendor.status }}</span>{% endif %}
       </div>
       <div class="card-body">
         <form method="post" class="form-grid">
@@ -250,19 +89,21 @@
               <option value="General" {% if vendor.category == 'General' %}selected{% endif %}>General</option>
             </select>
           </div>
-          <div class="field">
-            <label>Phone</label>
-            <input name="phone" value="{{ vendor.phone or '' }}">
+          <div class="form-row-2">
+            <div class="field">
+              <label>Phone</label>
+              <input name="phone" value="{{ vendor.phone or '' }}">
+            </div>
+            <div class="field">
+              <label>Company UPI ID</label>
+              <input name="upi_id" value="{{ vendor.upi_id or '' }}" placeholder="business@okaxis">
+            </div>
           </div>
           <div class="field">
-            <label>Address</label>
+            <label>Business Address</label>
             <input name="address" value="{{ vendor.address or '' }}">
           </div>
-          <div class="field">
-            <label>Company UPI ID (For Settlements)</label>
-            <input name="upi_id" value="{{ vendor.upi_id or '' }}" placeholder="yourbusiness@okaxis">
-          </div>
-          <button type="submit" class="btn btn-primary btn-block">Update Company Profile</button>
+          <button type="submit" class="btn btn-primary btn-block">Save Profile Changes</button>
         </form>
       </div>
     </section>
@@ -271,31 +112,23 @@
       <section class="card">
         <div class="card-header">
           <div>
-            <h2>My Purchase Orders</h2>
-            <div class="card-subtitle">Orders linked to {{ vendor.vendor_name }}</div>
+            <h2>Recent Purchase Orders</h2>
+            <div class="card-subtitle">Latest activity for {{ vendor.vendor_name }}</div>
           </div>
+          <a href="{{ url_for('vendor_orders_page') }}" class="btn btn-secondary btn-sm">Open Orders</a>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
-              <tr>
-                <th>PO Number</th>
-                <th>Item / Description</th>
-                <th>Due Date</th>
-                <th class="cell-num">Total / Balance</th>
-                <th>Status</th>
-              </tr>
+              <tr><th>PO Number</th><th>Item</th><th>Due Date</th><th class="cell-num">Amount</th><th>Status</th></tr>
             </thead>
             <tbody>
-              {% for o in orders %}
+              {% for o in orders[:5] %}
               <tr>
                 <td><span class="cell-primary tabular">{{ o.po_number }}</span></td>
-                <td>{{ o.item_summary }}{% if o.total_qty %}<span class="cell-sub">Qty: {{ o.total_qty }}</span>{% endif %}</td>
+                <td>{{ o.item_summary }}</td>
                 <td class="tabular">{{ o.expected_date }}</td>
-                <td class="cell-num">
-                  <strong>{{ o.total_amount|inr }}</strong>
-                  <span class="cell-sub">Bal: {{ o.balance_due|inr }}</span>
-                </td>
+                <td class="cell-num"><strong>{{ o.total_amount|inr }}</strong></td>
                 <td>
                   {% if o.status == 'Completed' %}<span class="badge badge-success">Completed</span>
                   {% elif o.status == 'Approved' %}<span class="badge badge-info">Approved</span>
@@ -303,7 +136,7 @@
                 </td>
               </tr>
               {% else %}
-              <tr><td colspan="5" style="text-align:center;color:var(--text-500);padding:24px;">No purchase orders yet.</td></tr>
+              <tr><td colspan="5" style="text-align:center;color:var(--text-500);padding:22px;">No orders yet.</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -313,41 +146,30 @@
       <section class="card">
         <div class="card-header">
           <div>
-            <h2>My Payment Records</h2>
-            <div class="card-subtitle">Settlement status and printable vouchers</div>
+            <h2>Recent Delivery Updates</h2>
+            <div class="card-subtitle">Latest timeline updates and delay status</div>
           </div>
+          <a href="{{ url_for('vendor_deliveries_page') }}" class="btn btn-secondary btn-sm">Post Update</a>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
-              <tr>
-                <th>Voucher</th>
-                <th>PO #</th>
-                <th>Date</th>
-                <th class="cell-num">Amount</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
+              <tr><th>PO #</th><th>Date</th><th>Remarks</th><th>Status</th></tr>
             </thead>
             <tbody>
-              {% for p in payments %}
+              {% for d in deliveries[:4] %}
               <tr>
-                <td><span class="cell-primary tabular">{{ p.voucher_no }}</span></td>
-                <td class="tabular">{{ p.po_number }}</td>
-                <td class="tabular">{{ p.payment_date or 'Pending' }}</td>
-                <td class="cell-num"><strong>{{ p.amount|inr }}</strong></td>
+                <td><span class="cell-primary tabular">{{ d.po_number }}</span></td>
+                <td class="tabular">{{ d.delivery_date or 'In Transit' }}</td>
+                <td style="max-width:260px;white-space:normal;">{{ d.remarks or '—' }}</td>
                 <td>
-                  {% if p.status == 'Paid' %}<span class="badge badge-success">Paid</span>
-                  {% elif p.status == 'Partially Paid' %}<span class="badge badge-warning">Partially Paid</span>
-                  {% elif p.status == 'Pending Verification' %}<span class="badge badge-info">Pending Verification</span>
-                  {% else %}<span class="badge badge-danger">Unpaid</span>{% endif %}
-                </td>
-                <td>
-                  <button type="button" class="btn btn-secondary btn-sm" onclick='openVendorVoucher({{ p|tojson }})'>Voucher</button>
+                  {% if d.delivery_status == 'On Time' %}<span class="badge badge-success">On Time</span>
+                  {% elif d.delivery_status == 'Delayed' %}<span class="badge badge-danger">Delayed</span>
+                  {% else %}<span class="badge badge-info">Pending</span>{% endif %}
                 </td>
               </tr>
               {% else %}
-              <tr><td colspan="6" style="text-align:center;color:var(--text-500);padding:24px;">No payment records yet.</td></tr>
+              <tr><td colspan="4" style="text-align:center;color:var(--text-500);padding:22px;">No delivery updates yet.</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -355,106 +177,5 @@
       </section>
     </div>
   </div>
-
-  <!-- Voucher Modal -->
-  <div class="modal-backdrop" id="voucherModal">
-    <div class="modal-dialog" style="max-width:540px;">
-      <div class="modal-head">
-        <h3>Payment Voucher</h3>
-        <button type="button" class="modal-close" onclick="closeModal('voucherModal')">&times;</button>
-      </div>
-      <div class="modal-body" id="voucherPrintArea">
-        <div class="voucher-sheet">
-          <div class="voucher-header">
-            <div>
-              <div style="font-size:18px;font-weight:800;color:var(--navy-900);">IntelliVendor</div>
-              <div style="font-size:11.5px;color:var(--text-500);">Supplier Payment Voucher</div>
-            </div>
-            <div style="text-align:right;">
-              <div id="vvNo" class="tabular" style="font-weight:800;"></div>
-              <div id="vvStatus" style="margin-top:4px;"></div>
-            </div>
-          </div>
-          <div class="voucher-grid">
-            <div><span>Vendor</span><strong id="vvVendor"></strong></div>
-            <div><span>PO #</span><strong id="vvPo"></strong></div>
-            <div><span>Date</span><strong id="vvDate"></strong></div>
-            <div><span>Reference / UTR</span><strong id="vvRef"></strong></div>
-          </div>
-          <div class="voucher-amount-box">
-            <span>Amount</span><strong id="vvAmt"></strong>
-          </div>
-        </div>
-      </div>
-      <div class="modal-foot">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('voucherModal')">Close</button>
-        <button type="button" class="btn btn-primary" onclick="window.print()">Print Voucher</button>
-      </div>
-    </div>
-  </div>
 {% endif %}
-{% endblock %}
-
-{% block scripts %}
-<script>
-  function copyText(txt, btn) {
-    navigator.clipboard.writeText(txt).then(() => {
-      const old = btn.textContent;
-      btn.textContent = 'Copied!';
-      setTimeout(() => btn.textContent = old, 1600);
-    });
-  }
-
-  const vpQty = document.getElementById('vpQty');
-  const vpUnit = document.getElementById('vpUnit');
-  const vpTotal = document.getElementById('vpTotal');
-  function calcVpTotal() {
-    const q = parseFloat(vpQty?.value || 0);
-    const u = parseFloat(vpUnit?.value || 0);
-    if (q > 0 && u > 0) vpTotal.value = (q * u).toFixed(2);
-  }
-  if (vpQty && vpUnit) {
-    vpQty.addEventListener('input', calcVpTotal);
-    vpUnit.addEventListener('input', calcVpTotal);
-  }
-
-  const vpPayOrder = document.getElementById('vpPayOrder');
-  const vpPayAmt = document.getElementById('vpPayAmt');
-  function refreshVpQr() {
-    if (!vpPayOrder || !vpPayOrder.selectedOptions.length) return;
-    const opt = vpPayOrder.selectedOptions[0];
-    const amt = Number(vpPayAmt.value || opt.dataset.amt || 0);
-    const qs = new URLSearchParams({
-      pa: {{ company_upi_id|tojson }},
-      pn: {{ company_upi_name|tojson }},
-      am: amt > 0 ? amt.toFixed(2) : '',
-      tn: `${opt.dataset.po} Payment`,
-    });
-    document.getElementById('vpQrImg').src = `/api/upi-qr?${qs.toString()}`;
-    document.getElementById('vpQrAmt').textContent = amt > 0
-      ? '₹' + amt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : 'Any Amount';
-  }
-  if (vpPayOrder && vpPayAmt) {
-    vpPayOrder.addEventListener('change', () => {
-      vpPayAmt.value = Number(vpPayOrder.selectedOptions[0].dataset.amt || 0).toFixed(2);
-      refreshVpQr();
-    });
-    vpPayAmt.addEventListener('input', refreshVpQr);
-    vpPayAmt.value = Number(vpPayOrder.selectedOptions[0].dataset.amt || 0).toFixed(2);
-    refreshVpQr();
-  }
-
-  function openVendorVoucher(p) {
-    document.getElementById('vvNo').textContent = p.voucher_no;
-    document.getElementById('vvVendor').textContent = p.vendor_name;
-    document.getElementById('vvPo').textContent = p.po_number;
-    document.getElementById('vvDate').textContent = p.payment_date || 'Pending';
-    document.getElementById('vvRef').textContent = p.reference_no || '—';
-    document.getElementById('vvAmt').textContent = '₹' + Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
-    const cls = p.status === 'Paid' ? 'badge-success' : (p.status === 'Partially Paid' ? 'badge-warning' : 'badge-info');
-    document.getElementById('vvStatus').innerHTML = `<span class="badge ${cls}">${p.status}</span>`;
-    openModal('voucherModal');
-  }
-</script>
 {% endblock %}

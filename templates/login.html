@@ -86,9 +86,15 @@
           <button type="submit" class="btn btn-primary btn-block" style="padding:11px 16px;margin-top:6px;">Sign In</button>
         </form>
 
-        <div style="text-align:center;margin-top:20px;padding-top:16px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-500);">
-          New supplier or business partner?
-          <a href="{{ url_for('register') }}" style="font-weight:700;display:block;margin-top:4px;">Create a Vendor Account &rarr;</a>
+        <div style="text-align:center;margin-top:20px;padding-top:16px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-500);display:grid;gap:8px;">
+          <div>
+            New supplier or business partner?
+            <a href="{{ url_for('register') }}" style="font-weight:700;">Register as Vendor &rarr;</a>
+          </div>
+          <div style="font-size:12px;">
+            Administrator or staff?
+            <a href="{{ url_for('admin_login') }}" style="font-weight:700;color:var(--navy-900);">Admin Sign In</a>
+          </div>
         </div>
       </div>
     </section>

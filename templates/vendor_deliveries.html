@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+{% block title %}Delivery Time &amp; Updates{% endblock %}
+{% block page_title %}Delivery Time &amp; Updates{% endblock %}
+{% block page_subtitle %}{{ vendor.vendor_name if vendor else 'Vendor Portal' }} · Track delivery timelines, expected dates, and post dispatch updates{% endblock %}
+
+{% block body %}
+{% if vendor %}
+  {% set is_approved = vendor.status == 'Active' %}
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Logged Deliveries</span><div class="kpi-icon blue"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></div></div>
+      <div class="kpi-value">{{ deliveries|length }}</div>
+      <div class="kpi-foot">{{ upcoming_orders|length }} active PO schedule(s)</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">On-Time Rate</span><div class="kpi-icon green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg></div></div>
+      <div class="kpi-value">{{ d_stats.on_time_rate }}%</div>
+      <div class="kpi-foot">{{ d_stats.on_time }} on time · {{ d_stats.delayed }} delayed</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Average Delay</span><div class="kpi-icon amber"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></div></div>
+      <div class="kpi-value">{{ d_stats.avg_delay }}d</div>
+      <div class="kpi-foot">Calculated vs expected date</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Quality Acceptance</span><div class="kpi-icon teal"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg></div></div>
+      <div class="kpi-value">{{ d_stats.accept_rate }}%</div>
+      <div class="kpi-foot">Accepted ÷ received qty</div>
+    </div>
+  </div>
+
+  <div class="grid-asymmetric">
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Post Delivery Update</h2>
+          <div class="card-subtitle">Share dispatch status, actual delivery date &amp; remarks</div>
+        </div>
+      </div>
+      <div class="card-body">
+        {% if is_approved and orders %}
+        <form method="post" action="{{ url_for('vendor_deliveries_page') }}" class="form-grid">
+          <div class="field">
+            <label>Purchase Order *</label>
+            <select name="order_id" id="vdOrderSel" required>
+              {% for o in orders %}
+              <option value="{{ o.order_id }}" data-qty="{{ o.total_qty or 10 }}" data-due="{{ o.expected_date }}">
+                {{ o.po_number }} · {{ o.item_summary }} (Due {{ o.expected_date }})
+              </option>
+              {% endfor %}
+            </select>
+            <span class="field-hint" id="vdDueHint"></span>
+          </div>
+          <div class="field">
+            <label>Delivery Date (leave blank if in transit)</label>
+            <input name="delivery_date" type="date" value="{{ today }}">
+          </div>
+          <div class="form-row-2">
+            <div class="field">
+              <label>Ordered Qty *</label>
+              <input name="ordered_qty" id="vdOrdQty" type="number" min="1" required>
+            </div>
+            <div class="field">
+              <label>Dispatched / Received Qty *</label>
+              <input name="received_qty" id="vdRecQty" type="number" min="0" required>
+            </div>
+          </div>
+          <div class="field">
+            <label>Accepted Qty *</label>
+            <input name="accepted_qty" id="vdAccQty" type="number" min="0" required>
+          </div>
+          <div class="field">
+            <label>Delivery Update / ETA Remarks *</label>
+            <textarea name="remarks" placeholder="e.g., Dispatched via BlueDart AWB #12345. Expected arrival 2:00 PM." required></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Post Update &amp; Notify Admin</button>
+        </form>
+        {% elif not is_approved %}
+        <div style="text-align:center;padding:26px 14px;color:var(--text-500);background:var(--surface-subtle);border-radius:10px;border:1px dashed var(--border-strong);">
+          <strong style="display:block;color:var(--text-900);margin-bottom:6px;">Approval Required</strong>
+          Delivery updates unlock once an administrator approves your company.
+        </div>
+        {% else %}
+        <div style="text-align:center;padding:26px 14px;color:var(--text-500);background:var(--surface-subtle);border-radius:10px;border:1px dashed var(--border-strong);">
+          Create a purchase order first on <a href="{{ url_for('vendor_orders_page') }}">Order Purchases</a>.
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <div style="display:grid;gap:20px;">
+      <!-- Delivery Schedule / Timeline -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Active Order Delivery Schedule</h2>
+            <div class="card-subtitle">Expected dates and remaining delivery time</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>PO Number</th>
+                <th>Item</th>
+                <th>Expected Date</th>
+                <th>Time Status</th>
+                <th>Order Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for o in upcoming_orders %}
+              <tr>
+                <td><span class="cell-primary tabular">{{ o.po_number }}</span></td>
+                <td>{{ o.item_summary }}</td>
+                <td class="tabular"><strong>{{ o.expected_date }}</strong></td>
+                <td>
+                  {% if o.days_left is not none %}
+                    {% if o.days_left < 0 %}<span class="badge badge-danger">{{ (-o.days_left) }} day(s) overdue</span>
+                    {% elif o.days_left == 0 %}<span class="badge badge-warning">Due today</span>
+                    {% else %}<span class="badge badge-info">{{ o.days_left }} day(s) left</span>{% endif %}
+                  {% else %}—{% endif %}
+                </td>
+                <td><span class="badge badge-neutral no-dot">{{ o.status }}</span></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" style="text-align:center;color:var(--text-500);padding:22px;">No pending or active orders scheduled right now.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Delivery Updates History -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Delivery History &amp; Updates Log</h2>
+            <div class="card-subtitle">All recorded dispatch updates and delay calculations</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>PO #</th>
+                <th>Expected / Actual</th>
+                <th class="cell-num">Ord / Rec / Acc</th>
+                <th class="cell-num">Delay</th>
+                <th>Update Remarks</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in deliveries %}
+              <tr>
+                <td><span class="cell-primary tabular">{{ d.po_number }}</span></td>
+                <td class="tabular">
+                  <span style="font-size:12px;display:block;">Exp: {{ d.expected_date }}</span>
+                  <span class="cell-sub">Act: {{ d.delivery_date or 'In Transit' }}</span>
+                </td>
+                <td class="cell-num tabular">{{ d.ordered_qty }} / {{ d.received_qty }} / {{ d.accepted_qty }}</td>
+                <td class="cell-num tabular"><strong>{% if d.delay_days > 0 %}+{{ d.delay_days }}d{% else %}0d{% endif %}</strong></td>
+                <td style="max-width:260px;white-space:normal;">{{ d.remarks or '—' }}</td>
+                <td>
+                  {% if d.delivery_status == 'On Time' %}<span class="badge badge-success">On Time</span>
+                  {% elif d.delivery_status == 'Delayed' %}<span class="badge badge-danger">Delayed</span>
+                  {% else %}<span class="badge badge-info">Pending</span>{% endif %}
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="6" style="text-align:center;color:var(--text-500);padding:24px;">No delivery updates posted yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const sel = document.getElementById('vdOrderSel');
+  function syncVd() {
+    if (!sel || !sel.selectedOptions.length) return;
+    const o = sel.selectedOptions[0];
+    document.getElementById('vdOrdQty').value = o.dataset.qty || 10;
+    document.getElementById('vdRecQty').value = o.dataset.qty || 10;
+    document.getElementById('vdAccQty').value = o.dataset.qty || 10;
+    document.getElementById('vdDueHint').textContent = `Expected delivery date: ${o.dataset.due}`;
+  }
+  if (sel) { sel.addEventListener('change', syncVd); syncVd(); }
+</script>
+{% endblock %}

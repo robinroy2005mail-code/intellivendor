@@ -369,6 +369,32 @@ def login():
     return render_template("login.html")
 
 
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if session.get("uid"):
+        return redirect(url_for("dashboard" if session.get("role") in ("admin", "staff") else "vendor_portal"))
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        user = query_one("SELECT * FROM users WHERE LOWER(email) = ?", (email,))
+        if user and check_password_hash(user["password_hash"], password):
+            if not user.get("is_active", 1):
+                flash("This account is currently deactivated.", "danger")
+                return render_template("admin_login.html")
+            if user["role"] not in ("admin", "staff"):
+                flash("This console is for administrators and staff. Please use the Vendor / User Sign In page.", "warning")
+                return redirect(url_for("login"))
+            session.clear()
+            session["uid"] = user["user_id"]
+            session["name"] = user["name"]
+            session["email"] = user["email"]
+            session["role"] = user["role"]
+            session["vendor_id"] = None
+            return redirect(url_for("dashboard"))
+        flash("Invalid administrator email or password.", "danger")
+    return render_template("admin_login.html")
+
+
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if session.get("uid"):
@@ -446,39 +472,13 @@ def logout():
 # ---------------------------------------------------------------------------
 # Dedicated User / Vendor Portal (Strictly Scoped to Own Company)
 # ---------------------------------------------------------------------------
-@app.route("/vendor-portal", methods=["GET", "POST"])
-@vendor_required
-def vendor_portal():
-    vendor_id = session.get("vendor_id")
+def _load_vendor_portal_data(vendor_id: int | None):
+    """Fetch scoped vendor profile, orders, deliveries, payments, and KPIs."""
     if not vendor_id:
-        flash("No vendor company is linked to this account yet. Please contact the administrator.", "warning")
-        return render_template(
-            "vendor_portal.html",
-            active_page="portal",
-            vendor=None,
-            orders=[],
-            deliveries=[],
-            payments=[],
-            stats={"orders": 0, "deliveries": 0, "billed": 0.0, "paid": 0.0, "pending": 0.0},
-        )
-
-    if request.method == "POST":
-        contact_person = request.form.get("contact_person", "").strip()
-        phone = request.form.get("phone", "").strip()
-        address = request.form.get("address", "").strip()
-        upi_id = request.form.get("upi_id", "").strip()
-        category = request.form.get("category", "General").strip() or "General"
-        execute(
-            """
-            UPDATE vendors
-            SET contact_person = ?, phone = ?, address = ?, upi_id = ?, category = ?
-            WHERE vendor_id = ?
-            """,
-            (contact_person, phone, address, upi_id, category, vendor_id),
-        )
-        flash("Your company profile and UPI ID have been updated.", "success")
-        return redirect(url_for("vendor_portal"))
-
+        return None, [], [], [], {
+            "orders": 0, "open_orders": 0, "completed_orders": 0,
+            "deliveries": 0, "billed": 0.0, "paid": 0.0, "pending": 0.0,
+        }
     vendor = query_one("SELECT * FROM vendors WHERE vendor_id = ?", (vendor_id,))
     orders = query_all(
         """
@@ -495,8 +495,13 @@ def vendor_portal():
         """,
         (vendor_id,),
     )
+    today_dt = date.today()
     for o in orders:
         o["balance_due"] = round(max(0.0, float(o["total_amount"]) - float(o["paid_amount"])), 2)
+        try:
+            o["days_left"] = (date.fromisoformat(str(o["expected_date"])[:10]) - today_dt).days
+        except Exception:
+            o["days_left"] = None
 
     deliveries = query_all(
         """
@@ -522,7 +527,44 @@ def vendor_portal():
     billed = sum(float(o["total_amount"]) for o in orders if o["status"] != "Cancelled")
     paid = sum(float(p["amount"]) for p in payments if p["status"] in ("Paid", "Partially Paid"))
     pending = max(0.0, billed - paid)
+    open_orders = sum(1 for o in orders if o["status"] in ("Pending", "Approved"))
+    completed_orders = sum(1 for o in orders if o["status"] == "Completed")
+    stats = {
+        "orders": len(orders),
+        "open_orders": open_orders,
+        "completed_orders": completed_orders,
+        "deliveries": len(deliveries),
+        "billed": billed,
+        "paid": paid,
+        "pending": pending,
+    }
+    return vendor, orders, deliveries, payments, stats
 
+
+@app.route("/vendor-portal", methods=["GET", "POST"])
+@vendor_required
+def vendor_portal():
+    vendor_id = session.get("vendor_id")
+    if request.method == "POST" and vendor_id:
+        execute(
+            """
+            UPDATE vendors
+            SET contact_person = ?, phone = ?, address = ?, upi_id = ?, category = ?
+            WHERE vendor_id = ?
+            """,
+            (
+                request.form.get("contact_person", "").strip(),
+                request.form.get("phone", "").strip(),
+                request.form.get("address", "").strip(),
+                request.form.get("upi_id", "").strip(),
+                request.form.get("category", "General").strip() or "General",
+                vendor_id,
+            ),
+        )
+        flash("Your company profile and UPI ID have been updated.", "success")
+        return redirect(url_for("vendor_portal"))
+
+    vendor, orders, deliveries, payments, stats = _load_vendor_portal_data(vendor_id)
     return render_template(
         "vendor_portal.html",
         active_page="portal",
@@ -530,28 +572,37 @@ def vendor_portal():
         orders=orders,
         deliveries=deliveries,
         payments=payments,
-        stats={
-            "orders": len(orders),
-            "deliveries": len(deliveries),
-            "billed": billed,
-            "paid": paid,
-            "pending": pending,
-        },
+        stats=stats,
         today=date.today().isoformat(),
     )
 
 
-@app.route("/vendor-portal/orders", methods=["POST"])
+@app.route("/vendor-portal/orders", methods=["GET", "POST"])
 @vendor_required
+def vendor_orders_page():
+    vendor_id = session.get("vendor_id")
+    if request.method == "POST":
+        return vendor_portal_create_order()
+    vendor, orders, deliveries, payments, stats = _load_vendor_portal_data(vendor_id)
+    return render_template(
+        "vendor_orders.html",
+        active_page="v_orders",
+        vendor=vendor,
+        orders=orders,
+        stats=stats,
+        today=date.today().isoformat(),
+    )
+
+
 def vendor_portal_create_order():
     vendor_id = session.get("vendor_id")
     vendor = query_one("SELECT * FROM vendors WHERE vendor_id = ?", (vendor_id,)) if vendor_id else None
     if not vendor:
         flash("No linked company profile found.", "danger")
-        return redirect(url_for("vendor_portal"))
+        return redirect(url_for("vendor_orders_page"))
     if vendor["status"] != "Active":
         flash("Purchase submissions are unlocked once an administrator approves your company account.", "warning")
-        return redirect(url_for("vendor_portal"))
+        return redirect(url_for("vendor_orders_page"))
 
     try:
         item_name = request.form.get("item_name", "").strip()
@@ -565,10 +616,10 @@ def vendor_portal_create_order():
 
         if not item_name or qty <= 0 or total_amount <= 0:
             flash("Please provide item name, positive quantity, and valid amount.", "danger")
-            return redirect(url_for("vendor_portal"))
+            return redirect(url_for("vendor_orders_page"))
         if expected_date < order_date:
             flash("Expected delivery date cannot be in the past.", "danger")
-            return redirect(url_for("vendor_portal"))
+            return redirect(url_for("vendor_orders_page"))
 
         po_number = generate_next_code("purchase_orders", "po_number", "PO")
         oid = execute(
@@ -592,20 +643,127 @@ def vendor_portal_create_order():
         flash(f"Purchase order {po_number} submitted successfully and sent for admin review.", "success")
     except Exception:
         flash("Please check your purchase order details and try again.", "danger")
-    return redirect(url_for("vendor_portal"))
+    return redirect(url_for("vendor_orders_page"))
 
 
-@app.route("/vendor-portal/payments", methods=["POST"])
+@app.route("/vendor-portal/deliveries", methods=["GET", "POST"])
 @vendor_required
+def vendor_deliveries_page():
+    vendor_id = session.get("vendor_id")
+    if request.method == "POST":
+        return vendor_portal_post_delivery()
+    vendor, orders, deliveries, payments, stats = _load_vendor_portal_data(vendor_id)
+    upcoming_orders = [o for o in orders if o["status"] in ("Pending", "Approved")]
+    n_del = len(deliveries)
+    on_time = sum(1 for d in deliveries if d["delivery_status"] == "On Time")
+    delayed = sum(1 for d in deliveries if d["delivery_status"] == "Delayed")
+    avg_delay = round(sum(int(d["delay_days"] or 0) for d in deliveries) / n_del, 1) if n_del else 0.0
+    tot_rec = sum(int(d["received_qty"] or 0) for d in deliveries)
+    tot_acc = sum(int(d["accepted_qty"] or 0) for d in deliveries)
+    accept_rate = round(100.0 * tot_acc / max(tot_rec, 1), 1) if tot_rec else 0.0
+    on_time_rate = round(100.0 * on_time / n_del, 1) if n_del else 0.0
+    return render_template(
+        "vendor_deliveries.html",
+        active_page="v_deliveries",
+        vendor=vendor,
+        orders=orders,
+        upcoming_orders=upcoming_orders,
+        deliveries=deliveries,
+        d_stats={
+            "on_time": on_time,
+            "delayed": delayed,
+            "on_time_rate": on_time_rate,
+            "avg_delay": avg_delay,
+            "accept_rate": accept_rate,
+        },
+        today=date.today().isoformat(),
+    )
+
+
+def vendor_portal_post_delivery():
+    vendor_id = session.get("vendor_id")
+    vendor = query_one("SELECT * FROM vendors WHERE vendor_id = ?", (vendor_id,)) if vendor_id else None
+    if not vendor or vendor["status"] != "Active":
+        flash("Delivery updates are unlocked once an administrator approves your company account.", "warning")
+        return redirect(url_for("vendor_deliveries_page"))
+
+    try:
+        order_id = int(request.form["order_id"])
+        order = query_one(
+            "SELECT order_id, po_number, expected_date FROM purchase_orders WHERE order_id = ? AND vendor_id = ?",
+            (order_id, vendor_id),
+        )
+        if not order:
+            flash("Invalid purchase order selected.", "danger")
+            return redirect(url_for("vendor_deliveries_page"))
+
+        del_date_str = request.form.get("delivery_date", "").strip() or None
+        ordered_qty = int(request.form["ordered_qty"])
+        received_qty = int(request.form["received_qty"])
+        accepted_qty = int(request.form["accepted_qty"])
+        remarks = request.form.get("remarks", "").strip()
+
+        if accepted_qty > received_qty:
+            flash("Accepted quantity cannot exceed received/dispatched quantity.", "danger")
+            return redirect(url_for("vendor_deliveries_page"))
+
+        delay_days = 0
+        d_status = "Pending"
+        if del_date_str:
+            actual_dt = date.fromisoformat(del_date_str)
+            expected_dt = date.fromisoformat(str(order["expected_date"])[:10])
+            delay_days = max(0, (actual_dt - expected_dt).days)
+            d_status = "On Time" if delay_days == 0 else "Delayed"
+
+        execute(
+            """
+            INSERT INTO deliveries (order_id, delivery_date, ordered_qty, received_qty, accepted_qty, delay_days, delivery_status, remarks)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (order_id, del_date_str, ordered_qty, received_qty, accepted_qty, delay_days, d_status, remarks),
+        )
+        notify_admins(
+            title=f"Delivery Update: {order['po_number']}",
+            message=f"{vendor['vendor_name']} posted a delivery update ({d_status}) for {order['po_number']}: {remarks}",
+            alert_type="info",
+            link_url="/deliveries",
+            related_vendor_id=vendor_id,
+        )
+        flash(f"Delivery update posted for {order['po_number']} ({d_status}).", "success")
+    except Exception:
+        flash("Please verify the delivery update fields and try again.", "danger")
+    return redirect(url_for("vendor_deliveries_page"))
+
+
+@app.route("/vendor-portal/payments", methods=["GET", "POST"])
+@vendor_required
+def vendor_payments_page():
+    vendor_id = session.get("vendor_id")
+    if request.method == "POST":
+        return vendor_portal_submit_payment()
+    vendor, orders, deliveries, payments, stats = _load_vendor_portal_data(vendor_id)
+    pending_verify_cnt = sum(1 for p in payments if p["status"] == "Pending Verification")
+    return render_template(
+        "vendor_payments.html",
+        active_page="v_payments",
+        vendor=vendor,
+        orders=orders,
+        payments=payments,
+        stats=stats,
+        pending_verify_cnt=pending_verify_cnt,
+        today=date.today().isoformat(),
+    )
+
+
 def vendor_portal_submit_payment():
     vendor_id = session.get("vendor_id")
     vendor = query_one("SELECT * FROM vendors WHERE vendor_id = ?", (vendor_id,)) if vendor_id else None
     if not vendor:
         flash("No linked company profile found.", "danger")
-        return redirect(url_for("vendor_portal"))
+        return redirect(url_for("vendor_payments_page"))
     if vendor["status"] != "Active":
         flash("Payment submissions are unlocked once an administrator approves your company account.", "warning")
-        return redirect(url_for("vendor_portal"))
+        return redirect(url_for("vendor_payments_page"))
 
     try:
         order_id = int(request.form["order_id"])
@@ -615,7 +773,7 @@ def vendor_portal_submit_payment():
         )
         if not order:
             flash("Invalid purchase order selected.", "danger")
-            return redirect(url_for("vendor_portal"))
+            return redirect(url_for("vendor_payments_page"))
 
         amount = float(request.form["amount"])
         method = request.form.get("payment_method", "UPI")
@@ -625,10 +783,10 @@ def vendor_portal_submit_payment():
 
         if amount <= 0:
             flash("Payment amount must be greater than zero.", "danger")
-            return redirect(url_for("vendor_portal"))
+            return redirect(url_for("vendor_payments_page"))
         if not ref:
             flash("Please enter your UPI UTR / Transaction Reference number.", "danger")
-            return redirect(url_for("vendor_portal"))
+            return redirect(url_for("vendor_payments_page"))
 
         voucher_no = generate_next_code("payments", "voucher_no", "PAY")
         execute(
@@ -648,7 +806,7 @@ def vendor_portal_submit_payment():
         flash(f"Payment voucher {voucher_no} submitted for admin verification (Ref: {ref}).", "success")
     except Exception:
         flash("Please verify the payment fields and try again.", "danger")
-    return redirect(url_for("vendor_portal"))
+    return redirect(url_for("vendor_payments_page"))
 
 
 # ---------------------------------------------------------------------------

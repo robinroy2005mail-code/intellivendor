@@ -1,0 +1,292 @@
+{% extends 'base.html' %}
+{% block title %}Payments &amp; UPI{% endblock %}
+{% block page_title %}Payments &amp; UPI Scanner{% endblock %}
+{% block page_subtitle %}{{ vendor.vendor_name if vendor else 'Vendor Portal' }} · Pay balances via UPI QR, submit UTR references, and print vouchers{% endblock %}
+
+{% block body %}
+{% if vendor %}
+  {% set is_approved = vendor.status == 'Active' %}
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Total Billed</span><div class="kpi-icon blue"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg></div></div>
+      <div class="kpi-value">{{ stats.billed|inr_short }}</div>
+      <div class="kpi-foot">{{ stats.billed|inr }}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Settled / Paid</span><div class="kpi-icon green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg></div></div>
+      <div class="kpi-value">{{ stats.paid|inr_short }}</div>
+      <div class="kpi-foot">{{ stats.paid|inr }}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Balance Pending</span><div class="kpi-icon red"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div></div>
+      <div class="kpi-value">{{ stats.pending|inr_short }}</div>
+      <div class="kpi-foot">{{ stats.pending|inr }}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span class="kpi-label">Vouchers</span><div class="kpi-icon teal"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></div></div>
+      <div class="kpi-value">{{ payments|length }}</div>
+      <div class="kpi-foot">{{ pending_verify_cnt }} awaiting verification</div>
+    </div>
+  </div>
+
+  <!-- Dynamic UPI QR Scanner Card -->
+  <section class="card mb-20">
+    <div class="card-header">
+      <div>
+        <h2>Pay via UPI ID or QR Code Scanner</h2>
+        <div class="card-subtitle">Scan with GPay, PhonePe, Paytm, or BHIM — auto-updates amount for the selected purchase order</div>
+      </div>
+      <span class="badge badge-success">UPI Ready</span>
+    </div>
+    <div class="card-body">
+      <div class="upi-card">
+        <div class="upi-qr-frame">
+          <img id="vpQrImg"
+               src="{{ url_for('api_upi_qr', pa=company_upi_id, pn=company_upi_name, tn='Vendor Payment') }}"
+               alt="UPI QR Code">
+          <div class="upi-qr-apps">
+            <span class="upi-app-chip">GPay</span>
+            <span class="upi-app-chip">PhonePe</span>
+            <span class="upi-app-chip">Paytm</span>
+            <span class="upi-app-chip">BHIM</span>
+          </div>
+        </div>
+        <div>
+          <div class="form-row-2" style="margin-bottom:8px;">
+            <div>
+              <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-500);">Pay To</div>
+              <strong style="font-size:15.5px;color:var(--navy-900);">{{ company_upi_name }}</strong>
+            </div>
+            <div>
+              <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-500);">Amount</div>
+              <strong id="vpQrAmt" class="tabular" style="font-size:15.5px;color:var(--primary);">Select PO below</strong>
+            </div>
+          </div>
+          <div class="upi-id-box">
+            <code>{{ company_upi_id }}</code>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="copyText('{{ company_upi_id }}', this)">Copy UPI ID</button>
+          </div>
+          <div style="font-size:12px;color:var(--text-500);">After paying on your mobile app, enter the 12-digit <strong>UTR / Reference No.</strong> below so the administrator can verify and issue your paid voucher.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid-asymmetric">
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Submit Payment Record</h2>
+          <div class="card-subtitle">Notifies administrator for verification</div>
+        </div>
+      </div>
+      <div class="card-body">
+        {% if is_approved and orders %}
+        <form method="post" action="{{ url_for('vendor_payments_page') }}" class="form-grid">
+          <div class="field">
+            <label>Purchase Order *</label>
+            <select name="order_id" id="vpPayOrder" required>
+              {% for o in orders %}
+              <option value="{{ o.order_id }}"
+                      data-po="{{ o.po_number }}"
+                      data-amt="{{ o.balance_due if o.balance_due > 0 else o.total_amount }}">
+                {{ o.po_number }} · {{ o.item_summary }} (Bal: {{ o.balance_due|inr }})
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-row-2">
+            <div class="field">
+              <label>Amount Paid (₹) *</label>
+              <input name="amount" id="vpPayAmt" type="number" step="0.01" min="1" required>
+            </div>
+            <div class="field">
+              <label>Payment Date</label>
+              <input name="payment_date" type="date" value="{{ today }}">
+            </div>
+          </div>
+          <div class="field">
+            <label>Payment Mode</label>
+            <select name="payment_method">
+              <option value="UPI">UPI</option>
+              <option value="Bank Transfer (NEFT/RTGS)">Bank Transfer (NEFT/RTGS)</option>
+              <option value="Cheque">Cheque</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>UTR / Transaction Reference *</label>
+            <input name="reference_no" placeholder="e.g., 436512004819" required>
+          </div>
+          <div class="field">
+            <label>Remarks (Optional)</label>
+            <input name="notes" placeholder="e.g., Paid via GPay / PhonePe">
+          </div>
+          <button type="submit" class="btn btn-success btn-block">Submit for Verification</button>
+        </form>
+        {% elif not is_approved %}
+        <div style="text-align:center;padding:24px 12px;color:var(--text-500);background:var(--surface-subtle);border-radius:10px;border:1px dashed var(--border-strong);">
+          Unlocks after administrator approval.
+        </div>
+        {% else %}
+        <div style="text-align:center;padding:24px 12px;color:var(--text-500);background:var(--surface-subtle);border-radius:10px;border:1px dashed var(--border-strong);">
+          Create a purchase order first on <a href="{{ url_for('vendor_orders_page') }}">Order Purchases</a>.
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>My Payment History &amp; Vouchers</h2>
+          <div class="card-subtitle">{{ payments|length }} voucher(s)</div>
+        </div>
+        <div class="filter-tabs" id="vpTabs">
+          <button type="button" class="filter-tab active" data-filter="all">All</button>
+          <button type="button" class="filter-tab" data-filter="Paid">Paid</button>
+          <button type="button" class="filter-tab" data-filter="Pending Verification">Verify</button>
+          <button type="button" class="filter-tab" data-filter="Unpaid">Unpaid</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="vpPayTable">
+          <thead>
+            <tr>
+              <th>Voucher / PO</th>
+              <th>Method &amp; Ref</th>
+              <th>Date</th>
+              <th class="cell-num">Amount</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in payments %}
+            <tr data-status="{{ p.status }}">
+              <td>
+                <span class="cell-primary tabular">{{ p.voucher_no }}</span>
+                <span class="cell-sub tabular">{{ p.po_number }}</span>
+              </td>
+              <td>
+                <span class="cell-primary">{{ p.payment_method }}</span>
+                <span class="cell-sub tabular">{{ p.reference_no or 'No ref recorded' }}</span>
+              </td>
+              <td class="tabular">{{ p.payment_date or 'Pending' }}</td>
+              <td class="cell-num"><strong>{{ p.amount|inr }}</strong></td>
+              <td>
+                {% if p.status == 'Paid' %}<span class="badge badge-success">Paid</span>
+                {% elif p.status == 'Partially Paid' %}<span class="badge badge-warning">Partially Paid</span>
+                {% elif p.status == 'Pending Verification' %}<span class="badge badge-info">Pending Verification</span>
+                {% else %}<span class="badge badge-danger">Unpaid</span>{% endif %}
+              </td>
+              <td>
+                <button type="button" class="btn btn-secondary btn-sm" onclick='openVendorVoucher({{ p|tojson }})'>Voucher</button>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" style="text-align:center;color:var(--text-500);padding:26px;">No payment records yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Printable Voucher Modal -->
+  <div class="modal-backdrop" id="voucherModal">
+    <div class="modal-dialog" style="max-width:540px;">
+      <div class="modal-head">
+        <h3>Payment Voucher</h3>
+        <button type="button" class="modal-close" onclick="closeModal('voucherModal')">&times;</button>
+      </div>
+      <div class="modal-body" id="voucherPrintArea">
+        <div class="voucher-sheet">
+          <div class="voucher-header">
+            <div>
+              <div style="font-size:18px;font-weight:800;color:var(--navy-900);">IntelliVendor</div>
+              <div style="font-size:11.5px;color:var(--text-500);">Supplier Payment Voucher</div>
+            </div>
+            <div style="text-align:right;">
+              <div id="vvNo" class="tabular" style="font-weight:800;"></div>
+              <div id="vvStatus" style="margin-top:4px;"></div>
+            </div>
+          </div>
+          <div class="voucher-grid">
+            <div><span>Vendor</span><strong id="vvVendor"></strong></div>
+            <div><span>PO #</span><strong id="vvPo"></strong></div>
+            <div><span>Date</span><strong id="vvDate"></strong></div>
+            <div><span>Reference / UTR</span><strong id="vvRef"></strong></div>
+          </div>
+          <div class="voucher-amount-box">
+            <span>Amount</span><strong id="vvAmt"></strong>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('voucherModal')">Close</button>
+        <button type="button" class="btn btn-primary" onclick="window.print()">Print Voucher</button>
+      </div>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function copyText(txt, btn) {
+    navigator.clipboard.writeText(txt).then(() => {
+      const old = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = old, 1500);
+    });
+  }
+  const vpPayOrder = document.getElementById('vpPayOrder');
+  const vpPayAmt = document.getElementById('vpPayAmt');
+  function refreshVpQr() {
+    if (!vpPayOrder || !vpPayOrder.selectedOptions.length) return;
+    const opt = vpPayOrder.selectedOptions[0];
+    const amt = Number(vpPayAmt.value || opt.dataset.amt || 0);
+    const qs = new URLSearchParams({
+      pa: {{ company_upi_id|tojson }},
+      pn: {{ company_upi_name|tojson }},
+      am: amt > 0 ? amt.toFixed(2) : '',
+      tn: `${opt.dataset.po} Payment`,
+    });
+    document.getElementById('vpQrImg').src = `/api/upi-qr?${qs.toString()}`;
+    document.getElementById('vpQrAmt').textContent = amt > 0
+      ? '₹' + amt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : 'Any Amount';
+  }
+  if (vpPayOrder && vpPayAmt) {
+    vpPayOrder.addEventListener('change', () => {
+      vpPayAmt.value = Number(vpPayOrder.selectedOptions[0].dataset.amt || 0).toFixed(2);
+      refreshVpQr();
+    });
+    vpPayAmt.addEventListener('input', refreshVpQr);
+    vpPayAmt.value = Number(vpPayOrder.selectedOptions[0].dataset.amt || 0).toFixed(2);
+    refreshVpQr();
+  }
+  document.querySelectorAll('#vpTabs .filter-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#vpTabs .filter-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const f = btn.dataset.filter;
+      document.querySelectorAll('#vpPayTable tbody tr[data-status]').forEach(tr => {
+        tr.style.display = (f === 'all' || tr.dataset.status === f) ? '' : 'none';
+      });
+    });
+  });
+  function openVendorVoucher(p) {
+    document.getElementById('vvNo').textContent = p.voucher_no;
+    document.getElementById('vvVendor').textContent = p.vendor_name;
+    document.getElementById('vvPo').textContent = p.po_number;
+    document.getElementById('vvDate').textContent = p.payment_date || 'Pending';
+    document.getElementById('vvRef').textContent = p.reference_no || '—';
+    document.getElementById('vvAmt').textContent = '₹' + Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+    const cls = p.status === 'Paid' ? 'badge-success' : (p.status === 'Partially Paid' ? 'badge-warning' : 'badge-info');
+    document.getElementById('vvStatus').innerHTML = `<span class="badge ${cls}">${p.status}</span>`;
+    openModal('voucherModal');
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin Sign In · IntelliVendor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="login-shell">
+    <section class="login-hero" style="background:radial-gradient(circle at 80% 20%, #0f172a 0%, #0b162c 55%, #020617 100%);">
+      <div>
+        <div class="login-hero-badge" style="border-color:rgba(96,165,250,.35);color:#bfdbfe;background:rgba(37,99,235,.16);">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Administrator &amp; Staff Console
+        </div>
+        <h1>IntelliVendor Operations &amp; Risk Control Center</h1>
+        <p>Authorised access for procurement managers and system administrators to approve suppliers, verify UPI settlements, monitor deliveries, and evaluate risk predictions.</p>
+        <div class="hero-points">
+          <div class="hero-point">
+            <div class="hero-point-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            </div>
+            <div><strong>Real-Time Approvals &amp; Alerts</strong><br>Review new vendor registrations, submitted purchase orders, and delivery updates.</div>
+          </div>
+          <div class="hero-point">
+            <div class="hero-point-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            </div>
+            <div><strong>UPI Settlement Verification</strong><br>Verify UTR references, reconcile accounts payable, and issue printable payment vouchers.</div>
+          </div>
+          <div class="hero-point">
+            <div class="hero-point-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            </div>
+            <div><strong>Performance &amp; ML Risk Console</strong><br>K-Means vendor clustering and Random Forest delay-risk decision support.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="login-academic-foot">
+        <strong>IntelliVendor Admin Console</strong> · Protected Role-Based Access Control<br>
+        &copy; {{ current_year }} IntelliVendor. Authorised personnel only.
+      </div>
+    </section>
+
+    <section class="login-panel-side">
+      <div class="login-card" style="border-top:4px solid var(--navy-900);">
+        <div style="display:flex;align-items:center;gap:11px;margin-bottom:20px;">
+          <div class="brand-mark" style="background:linear-gradient(135deg,#0f1f3d,#1d4ed8);" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div>
+            <div style="font-weight:800;font-size:18px;color:var(--navy-950);line-height:1.15;">Admin Sign In</div>
+            <div style="font-size:11.5px;color:var(--text-500);">Administrators &amp; Procurement Staff</div>
+          </div>
+        </div>
+
+        <h2 style="font-size:21px;">Sign in to Control Center</h2>
+        <p class="subtitle">Use your authorised administrator or staff credentials.</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack">
+              {% for cat, msg in messages %}
+                <div class="alert alert-{{ cat if cat in ('success', 'warning', 'danger', 'info') else 'danger' }}">{{ msg }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        <form method="post" class="form-grid">
+          <div class="field">
+            <label for="adminEmail">Administrator Email</label>
+            <input id="adminEmail" name="email" type="email" placeholder="admin@company.com" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="adminPassword">Password</label>
+            <input id="adminPassword" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" style="background:var(--navy-900);padding:11px 16px;margin-top:6px;">
+            Sign In to Admin Console
+          </button>
+        </form>
+
+        <div style="text-align:center;margin-top:20px;padding-top:16px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-500);">
+          Vendor or supplier user?
+          <a href="{{ url_for('login') }}" style="font-weight:700;display:block;margin-top:4px;">&larr; Go to Vendor / User Sign In</a>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>
