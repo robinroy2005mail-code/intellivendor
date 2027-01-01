@@ -1,5 +1,10 @@
 # Publishing IntelliVendor Live Online (Free `https://` URL)
 
+**Current Live Website:** https://intellivendor-dn2c.onrender.com  
+**GitHub Repository:** https://github.com/robinroy2005mail-code/intellivendor
+
+Every push to the `main` branch on GitHub automatically redeploys on Render.
+
 Your project is already prepared for one-click cloud hosting with **Render** (free tier) or **PythonAnywhere**.
 
 ## Option 1: Free Public URL on Render (Recommended — ~3 Minutes)

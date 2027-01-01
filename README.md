@@ -1,5 +1,11 @@
 # IntelliVendor — Vendor Intelligence, Performance Analytics & Risk Prediction Platform
 
+**Live Website:** [https://intellivendor-dn2c.onrender.com](https://intellivendor-dn2c.onrender.com)  
+- **User / Vendor Portal Sign In:** https://intellivendor-dn2c.onrender.com/
+- **Vendor Registration:** https://intellivendor-dn2c.onrender.com/register
+- **Admin Sign In:** https://intellivendor-dn2c.onrender.com/admin/login
+- **One-Time Admin Setup:** https://intellivendor-dn2c.onrender.com/admin/register *(self-locking after first admin setup)*
+
 A centralised enterprise procurement web application for managing vendor onboarding, purchase orders, delivery performance, UPI payment vouchers, and machine-learning delivery-delay risk prediction.
 
 ## Key Capabilities
