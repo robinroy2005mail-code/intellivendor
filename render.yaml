@@ -13,8 +13,6 @@ services:
         value: intellivendor.pay@okaxis
       - key: COMPANY_UPI_NAME
         value: IntelliVendor Procurement
-      - key: ADMIN_SETUP_CODE
-        value: IV-ADMIN-2026
       - key: FLASK_DEBUG
         value: "0"
       - key: AUTO_INIT_DB

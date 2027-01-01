@@ -56,10 +56,17 @@
           </div>
         </div>
 
+        {% if not admin_setup_done %}
         <div class="auth-tabs">
           <a href="{{ url_for('admin_login') }}" class="auth-tab active">Admin Sign In</a>
-          <a href="{{ url_for('admin_register') }}" class="auth-tab">Admin Register</a>
+          <a href="{{ url_for('admin_register') }}" class="auth-tab">One-Time Setup</a>
         </div>
+        <div class="notice-banner info" style="padding:10px 12px;margin-bottom:14px;font-size:12px;">
+          <div>
+            <strong>First-time setup available:</strong> Create your authorised admin account once under <a href="{{ url_for('admin_register') }}" style="font-weight:700;text-decoration:underline;">One-Time Setup</a>. The page locks permanently after use.
+          </div>
+        </div>
+        {% endif %}
 
         <h2 style="font-size:21px;">Sign in to Control Center</h2>
         <p class="subtitle">Use your authorised administrator or staff credentials.</p>
@@ -89,7 +96,9 @@
         </form>
 
         <div style="text-align:center;margin-top:20px;padding-top:16px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-500);display:grid;gap:6px;">
-          <div>New administrator or staff? <a href="{{ url_for('admin_register') }}" style="font-weight:700;color:var(--navy-900);">Register Admin Account &rarr;</a></div>
+          {% if not admin_setup_done %}
+          <div>First time here? <a href="{{ url_for('admin_register') }}" style="font-weight:700;color:var(--navy-900);">Complete One-Time Admin Setup &rarr;</a></div>
+          {% endif %}
           <div style="font-size:12px;">Vendor or supplier user? <a href="{{ url_for('login') }}" style="font-weight:600;">&larr; Go to Vendor / User Sign In</a></div>
         </div>
       </div>

@@ -220,6 +220,12 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at      TEXT DEFAULT (datetime('now', 'localtime')),
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    setting_key   TEXT PRIMARY KEY,
+    setting_value TEXT NOT NULL,
+    updated_at    TEXT DEFAULT (datetime('now', 'localtime'))
+);
 """
 
 
@@ -327,6 +333,15 @@ def _sqlite_migrate(conn: sqlite3.Connection) -> None:
             );
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_settings (
+                setting_key   TEXT PRIMARY KEY,
+                setting_value TEXT NOT NULL,
+                updated_at    TEXT DEFAULT (datetime('now', 'localtime'))
+            );
+            """
+        )
         conn.commit()
     finally:
         conn.execute("PRAGMA foreign_keys = ON;")
@@ -369,6 +384,33 @@ def notify_admins(title: str, message: str, alert_type: str = "registration", li
             VALUES (?, ?, ?, ?, ?, ?, 0)
             """,
             (adm["user_id"], title, message, alert_type, link_url, related_vendor_id),
+        )
+
+
+def get_setting(key: str, default: str = "") -> str:
+    row = query_one("SELECT setting_value FROM app_settings WHERE setting_key = ?", (key,))
+    return str(row["setting_value"]) if row else default
+
+
+def set_setting(key: str, value: str) -> None:
+    if IS_MYSQL:
+        execute(
+            """
+            INSERT INTO app_settings (setting_key, setting_value)
+            VALUES (?, ?)
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)
+            """,
+            (key, value),
+        )
+    else:
+        execute(
+            """
+            INSERT INTO app_settings (setting_key, setting_value)
+            VALUES (?, ?)
+            ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value,
+                                                    updated_at = datetime('now', 'localtime')
+            """,
+            (key, value),
         )
 
 

@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import hmac
 import json
 import os
 from datetime import date
@@ -31,7 +30,17 @@ from sklearn.metrics import silhouette_score
 from sklearn.preprocessing import StandardScaler
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from db import backend_label, execute, init_db, load_env_file, notify_admins, query_all, query_one
+from db import (
+    backend_label,
+    execute,
+    get_setting,
+    init_db,
+    load_env_file,
+    notify_admins,
+    query_all,
+    query_one,
+    set_setting,
+)
 from qr_util import qr_svg
 from train_models import CATEGORIES, METRICS_PATH, MODEL_PATH, MODEL_VERSION, train_and_evaluate
 
@@ -42,7 +51,6 @@ app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "intellivendor-secret-key-cha
 
 COMPANY_UPI_ID = os.getenv("COMPANY_UPI_ID", "intellivendor.pay@okaxis").strip()
 COMPANY_UPI_NAME = os.getenv("COMPANY_UPI_NAME", "IntelliVendor Procurement").strip()
-ADMIN_SETUP_CODE = os.getenv("ADMIN_SETUP_CODE", "IV-ADMIN-2026").strip()
 
 _rf_pipeline = None
 _rf_metrics: dict[str, Any] | None = None
@@ -122,6 +130,7 @@ def inject_globals():
         "unread_notifications": unread_count,
         "recent_notifications": recent_notifs,
         "pending_vendor_count": pending_vendor_count,
+        "admin_setup_done": get_setting("admin_setup_completed", "0") == "1",
     }
 
 
@@ -399,18 +408,23 @@ def admin_login():
 
 @app.route("/admin/register", methods=["GET", "POST"])
 def admin_register():
+    """One-time authorised administrator setup. Locks permanently once completed."""
     if session.get("uid"):
         return redirect(url_for("dashboard" if session.get("role") in ("admin", "staff") else "vendor_portal"))
+
+    if get_setting("admin_setup_completed", "0") == "1":
+        flash(
+            "One-time administrator registration is already completed and locked. Sign in with your authorised admin account, or ask an existing administrator to add users under Users & Roles.",
+            "info",
+        )
+        return redirect(url_for("admin_login"))
+
     if request.method == "POST":
         name = request.form.get("name", "").strip()
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
         confirm = request.form.get("confirm_password", "")
-        role = request.form.get("role", "admin").strip()
-        setup_code = request.form.get("setup_code", "").strip()
 
-        if role not in ("admin", "staff"):
-            role = "staff"
         if not name or not email:
             flash("Full name and email address are required.", "danger")
             return render_template("admin_register.html")
@@ -420,24 +434,40 @@ def admin_register():
         if password != confirm:
             flash("Passwords do not match.", "danger")
             return render_template("admin_register.html")
-        if not setup_code or not hmac.compare_digest(setup_code, ADMIN_SETUP_CODE):
-            flash("Invalid Administrator Setup Code. Contact the system owner for an authorised invite code.", "danger")
-            return render_template("admin_register.html")
-        if query_one("SELECT user_id FROM users WHERE LOWER(email) = ?", (email,)):
-            flash("An account with this email is already registered.", "warning")
-            return render_template("admin_register.html")
 
         try:
-            user_id = execute(
-                """
-                INSERT INTO users (name, email, password_hash, role, vendor_id, is_active)
-                VALUES (?, ?, ?, ?, NULL, 1)
-                """,
-                (name, email, generate_password_hash(password), role),
-            )
+            existing = query_one("SELECT user_id, role FROM users WHERE LOWER(email) = ?", (email,))
+            if existing and existing["role"] != "admin":
+                flash("This email is already registered under another account type.", "warning")
+                return render_template("admin_register.html")
+
+            if existing:
+                # Reuse the email by updating credentials cleanly
+                execute(
+                    "UPDATE users SET name = ?, password_hash = ?, role = 'admin', vendor_id = NULL, is_active = 1 WHERE user_id = ?",
+                    (name, generate_password_hash(password), existing["user_id"]),
+                )
+                user_id = int(existing["user_id"])
+            else:
+                user_id = execute(
+                    """
+                    INSERT INTO users (name, email, password_hash, role, vendor_id, is_active)
+                    VALUES (?, ?, ?, 'admin', NULL, 1)
+                    """,
+                    (name, email, generate_password_hash(password)),
+                )
+
+            # Remove default placeholder admin so no default password stays active
+            if email != "admin@intellivendor.local":
+                execute("DELETE FROM users WHERE LOWER(email) = 'admin@intellivendor.local' AND user_id != ?", (user_id,))
+
+            # Permanently lock one-time admin registration
+            set_setting("admin_setup_completed", "1")
+            set_setting("primary_admin_email", email)
+
             notify_admins(
-                title=f"New {role.capitalize()} Account Registered",
-                message=f"{name} ({email}) registered an authorised {role} account via Admin Registration.",
+                title="Primary Administrator Setup Completed",
+                message=f"{name} ({email}) completed the one-time authorised administrator setup. Public admin registration is now permanently locked.",
                 alert_type="info",
                 link_url="/users",
             )
@@ -445,12 +475,12 @@ def admin_register():
             session["uid"] = user_id
             session["name"] = name
             session["email"] = email
-            session["role"] = role
+            session["role"] = "admin"
             session["vendor_id"] = None
-            flash(f"Authorised {role} account created successfully. Welcome, {name}!", "success")
+            flash(f"One-time setup complete! Welcome, {name}. Admin registration is now permanently locked for security.", "success")
             return redirect(url_for("dashboard"))
         except Exception:
-            flash("Could not create the account. Please verify your details and try again.", "danger")
+            flash("Could not complete administrator setup. Please try again.", "danger")
     return render_template("admin_register.html")
 
 
