@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin Registration · IntelliVendor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="login-shell">
+    <section class="login-hero" style="background:radial-gradient(circle at 80% 20%, #0f172a 0%, #0b162c 55%, #020617 100%);">
+      <div>
+        <div class="login-hero-badge" style="border-color:rgba(96,165,250,.35);color:#bfdbfe;background:rgba(37,99,235,.16);">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Protected Administrator Onboarding
+        </div>
+        <h1>Register an Authorised Admin or Staff Account</h1>
+        <p>Create a management account to access supplier approvals, purchase order controls, UPI payment verification, analytics, and risk prediction consoles.</p>
+        <div class="hero-points">
+          <div class="hero-point">
+            <div class="hero-point-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <div><strong>Invite-Code Protected</strong><br>Requires a valid Administrator Setup Code to prevent unauthorised sign-ups.</div>
+          </div>
+          <div class="hero-point">
+            <div class="hero-point-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            </div>
+            <div><strong>Audit Alerting</strong><br>Existing administrators are notified whenever a new management account is created.</div>
+          </div>
+          <div class="hero-point">
+            <div class="hero-point-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <div><strong>Role-Based Security</strong><br>Passwords are encrypted securely using salted hashing before storage.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="login-academic-foot">
+        <strong>IntelliVendor Admin Console</strong> · Protected Role-Based Access Control<br>
+        &copy; {{ current_year }} IntelliVendor. Authorised personnel only.
+      </div>
+    </section>
+
+    <section class="login-panel-side">
+      <div class="login-card" style="max-width:460px;border-top:4px solid var(--navy-900);padding:28px 30px;">
+        <div class="auth-tabs">
+          <a href="{{ url_for('admin_login') }}" class="auth-tab">Admin Sign In</a>
+          <a href="{{ url_for('admin_register') }}" class="auth-tab active">Admin Register</a>
+        </div>
+
+        <h2 style="font-size:21px;">Create Admin / Staff Account</h2>
+        <p class="subtitle" style="margin-bottom:16px;">Enter your details and the authorised Administrator Setup Code.</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack">
+              {% for cat, msg in messages %}
+                <div class="alert alert-{{ cat if cat in ('success', 'warning', 'danger', 'info') else 'danger' }}">{{ msg }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        <form method="post" class="form-grid" style="gap:11px;">
+          <div class="field">
+            <label for="admRegName">Full Name *</label>
+            <input id="admRegName" name="name" placeholder="e.g., Operations Manager" required>
+          </div>
+          <div class="field">
+            <label for="admRegEmail">Work Email Address *</label>
+            <input id="admRegEmail" name="email" type="email" placeholder="manager@company.com" required>
+          </div>
+          <div class="form-row-2">
+            <div class="field">
+              <label for="admRegPass">Password (min 8) *</label>
+              <input id="admRegPass" name="password" type="password" minlength="8" required>
+            </div>
+            <div class="field">
+              <label for="admRegConfirm">Confirm Password *</label>
+              <input id="admRegConfirm" name="confirm_password" type="password" minlength="8" required>
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="field">
+              <label for="admRegRole">Account Role *</label>
+              <select id="admRegRole" name="role">
+                <option value="admin">Administrator (Full Access)</option>
+                <option value="staff">Procurement Staff</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="admRegCode">Admin Setup Code *</label>
+              <input id="admRegCode" name="setup_code" type="password" placeholder="Enter invite code" required>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" style="background:var(--navy-900);padding:11px 16px;margin-top:6px;">
+            Create Authorised Account
+          </button>
+        </form>
+
+        <div style="text-align:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-500);display:grid;gap:6px;">
+          <div>Already have an admin account? <a href="{{ url_for('admin_login') }}" style="font-weight:700;">Admin Sign In</a></div>
+          <div style="font-size:12px;">Vendor or supplier? <a href="{{ url_for('login') }}" style="font-weight:600;">Go to Vendor Sign In</a></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

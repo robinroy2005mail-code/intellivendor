@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 from datetime import date
@@ -41,6 +42,7 @@ app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "intellivendor-secret-key-cha
 
 COMPANY_UPI_ID = os.getenv("COMPANY_UPI_ID", "intellivendor.pay@okaxis").strip()
 COMPANY_UPI_NAME = os.getenv("COMPANY_UPI_NAME", "IntelliVendor Procurement").strip()
+ADMIN_SETUP_CODE = os.getenv("ADMIN_SETUP_CODE", "IV-ADMIN-2026").strip()
 
 _rf_pipeline = None
 _rf_metrics: dict[str, Any] | None = None
@@ -393,6 +395,63 @@ def admin_login():
             return redirect(url_for("dashboard"))
         flash("Invalid administrator email or password.", "danger")
     return render_template("admin_login.html")
+
+
+@app.route("/admin/register", methods=["GET", "POST"])
+def admin_register():
+    if session.get("uid"):
+        return redirect(url_for("dashboard" if session.get("role") in ("admin", "staff") else "vendor_portal"))
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm_password", "")
+        role = request.form.get("role", "admin").strip()
+        setup_code = request.form.get("setup_code", "").strip()
+
+        if role not in ("admin", "staff"):
+            role = "staff"
+        if not name or not email:
+            flash("Full name and email address are required.", "danger")
+            return render_template("admin_register.html")
+        if len(password) < 8:
+            flash("Password must be at least 8 characters long.", "danger")
+            return render_template("admin_register.html")
+        if password != confirm:
+            flash("Passwords do not match.", "danger")
+            return render_template("admin_register.html")
+        if not setup_code or not hmac.compare_digest(setup_code, ADMIN_SETUP_CODE):
+            flash("Invalid Administrator Setup Code. Contact the system owner for an authorised invite code.", "danger")
+            return render_template("admin_register.html")
+        if query_one("SELECT user_id FROM users WHERE LOWER(email) = ?", (email,)):
+            flash("An account with this email is already registered.", "warning")
+            return render_template("admin_register.html")
+
+        try:
+            user_id = execute(
+                """
+                INSERT INTO users (name, email, password_hash, role, vendor_id, is_active)
+                VALUES (?, ?, ?, ?, NULL, 1)
+                """,
+                (name, email, generate_password_hash(password), role),
+            )
+            notify_admins(
+                title=f"New {role.capitalize()} Account Registered",
+                message=f"{name} ({email}) registered an authorised {role} account via Admin Registration.",
+                alert_type="info",
+                link_url="/users",
+            )
+            session.clear()
+            session["uid"] = user_id
+            session["name"] = name
+            session["email"] = email
+            session["role"] = role
+            session["vendor_id"] = None
+            flash(f"Authorised {role} account created successfully. Welcome, {name}!", "success")
+            return redirect(url_for("dashboard"))
+        except Exception:
+            flash("Could not create the account. Please verify your details and try again.", "danger")
+    return render_template("admin_register.html")
 
 
 @app.route("/register", methods=["GET", "POST"])
