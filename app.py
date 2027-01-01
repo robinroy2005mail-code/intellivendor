@@ -409,15 +409,16 @@ def admin_login():
 @app.route("/admin/register", methods=["GET", "POST"])
 def admin_register():
     """One-time authorised administrator setup. Locks permanently once completed."""
-    if session.get("uid"):
-        return redirect(url_for("dashboard" if session.get("role") in ("admin", "staff") else "vendor_portal"))
-
     if get_setting("admin_setup_completed", "0") == "1":
         flash(
             "One-time administrator registration is already completed and locked. Sign in with your authorised admin account, or ask an existing administrator to add users under Users & Roles.",
             "info",
         )
         return redirect(url_for("admin_login"))
+
+    if session.get("uid"):
+        # Clear any existing session cleanly so the owner can complete first-time admin setup without getting bounced
+        session.clear()
 
     if request.method == "POST":
         name = request.form.get("name", "").strip()

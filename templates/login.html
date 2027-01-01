@@ -56,9 +56,12 @@
           </div>
         </div>
 
-        <div class="auth-tabs">
+        <div class="auth-tabs" style="grid-template-columns: {% if not admin_setup_done %}repeat(3, 1fr){% else %}1fr 1fr{% endif %};">
           <a href="{{ url_for('login') }}" class="auth-tab active">Sign In</a>
-          <a href="{{ url_for('register') }}" class="auth-tab">Register as Vendor</a>
+          <a href="{{ url_for('register') }}" class="auth-tab">Vendor Register</a>
+          {% if not admin_setup_done %}
+          <a href="{{ url_for('admin_register') }}" class="auth-tab" style="color:var(--primary);font-weight:700;">Admin Setup</a>
+          {% endif %}
         </div>
 
         <h2>Welcome back</h2>
@@ -91,9 +94,12 @@
             New supplier or business partner?
             <a href="{{ url_for('register') }}" style="font-weight:700;">Register as Vendor &rarr;</a>
           </div>
-          <div style="font-size:12px;">
-            Administrator or staff?
+          <div style="display:flex;justify-content:center;gap:14px;flex-wrap:wrap;font-size:12px;">
             <a href="{{ url_for('admin_login') }}" style="font-weight:700;color:var(--navy-900);">Admin Sign In</a>
+            {% if not admin_setup_done %}
+            <span style="color:var(--border-strong);">|</span>
+            <a href="{{ url_for('admin_register') }}" style="font-weight:700;color:var(--primary);">One-Time Admin Setup</a>
+            {% endif %}
           </div>
         </div>
       </div>
